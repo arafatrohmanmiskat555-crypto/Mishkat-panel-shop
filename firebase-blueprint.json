@@ -1,0 +1,320 @@
+{
+  "entities": {
+    "StorefrontSettings": {
+      "title": "StorefrontSettings",
+      "description": "Global shop branding, banner, notice board, and payment method settings.",
+      "type": "object",
+      "properties": {
+        "shopName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "logoUrl": { "type": "string", "maxLength": 150000 },
+        "bannerUrl": { "type": "string", "maxLength": 150000 },
+        "noticeBoard": { "type": "string", "maxLength": 500 },
+        "noticeEnabled": { "type": "boolean" },
+        "supportLabel": { "type": "string", "maxLength": 120 },
+        "supportLink": { "type": "string", "maxLength": 300 },
+        "telegramSupportUrl": { "type": "string", "maxLength": 300 },
+        "telegramGroupUrl": { "type": "string", "maxLength": 300 },
+        "whatsappSupportUrl": { "type": "string", "maxLength": 300 },
+        "autoDeliverEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopName", "tagline", "logoUrl", "bannerUrl", "noticeBoard", "noticeEnabled", "updatedAt"]
+    },
+    "PaymentMethod": {
+      "title": "PaymentMethod",
+      "description": "Approved Bangladeshi payment gateway configuration (bKash, Nagad, Rocket, Upay).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 40 },
+        "accountNumber": { "type": "string", "maxLength": 40 },
+        "accountType": { "type": "string", "enum": ["Personal", "Merchant", "Agent"] },
+        "instructions": { "type": "string", "maxLength": 500 },
+        "accentColor": { "type": "string", "maxLength": 20 },
+        "isEnabled": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "accountNumber", "accountType", "instructions", "isEnabled", "sortOrder", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Dynamic panel category created and managed by Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 60 },
+        "slug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9-]+$" },
+        "description": { "type": "string", "maxLength": 240 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "description", "sortOrder", "isActive", "createdAt", "updatedAt"]
+    },
+    "DurationTemplate": {
+      "title": "DurationTemplate",
+      "description": "Reusable hourly or daily license key duration template.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "maxLength": 40 },
+        "labelBn": { "type": "string", "maxLength": 40 },
+        "group": { "type": "string", "enum": ["hourly", "daily"] },
+        "durationHours": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "isEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "group", "durationHours", "sortOrder", "isEnabled", "createdAt", "updatedAt"]
+    },
+    "Panel": {
+      "title": "Panel",
+      "description": "Digital panel product dynamically managed by Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "categoryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "maxLength": 60 },
+        "logoUrl": { "type": "string", "maxLength": 150000 },
+        "imageUrl": { "type": "string", "maxLength": 150000 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["available", "maintenance", "updating", "unavailable"] },
+        "statusMessage": { "type": "string", "maxLength": 200 },
+        "featured": { "type": "boolean" },
+        "minPrice": { "type": "number" },
+        "totalAvailableStock": { "type": "number" },
+        "totalSoldStock": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "categoryId", "categoryName", "description", "status", "featured", "minPrice", "totalAvailableStock", "totalSoldStock", "createdAt", "updatedAt"]
+    },
+    "PanelPricing": {
+      "title": "PanelPricing",
+      "description": "Custom price and stock counter for a specific panel and key duration.",
+      "type": "object",
+      "properties": {
+        "panelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "durationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "durationLabel": { "type": "string", "maxLength": 40 },
+        "group": { "type": "string", "enum": ["hourly", "daily"] },
+        "durationHours": { "type": "number" },
+        "price": { "type": "number" },
+        "isEnabled": { "type": "boolean" },
+        "availableStock": { "type": "number" },
+        "soldStock": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["panelId", "durationId", "durationLabel", "group", "durationHours", "price", "isEnabled", "availableStock", "soldStock", "sortOrder", "updatedAt"]
+    },
+    "LicenseKey": {
+      "title": "LicenseKey",
+      "description": "Admin-managed single-use license key inventory record.",
+      "type": "object",
+      "properties": {
+        "panelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "durationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "keyValue": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["available", "sold", "revoked"] },
+        "soldToUid": { "type": "string", "maxLength": 128 },
+        "soldToEmail": { "type": "string", "maxLength": 120 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "soldAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["panelId", "durationId", "keyValue", "status", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Customer profile and wallet balance (strictly isolated PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "walletBalance": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "ordersCount": { "type": "number" },
+        "isBlocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "walletBalance", "totalSpent", "ordersCount", "isBlocked", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer license key order with escrow & delivery lifecycle status.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "maxLength": 40 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 120 },
+        "userName": { "type": "string", "maxLength": 80 },
+        "panelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "panelName": { "type": "string", "maxLength": 100 },
+        "panelLogo": { "type": "string", "maxLength": 150000 },
+        "durationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "durationLabel": { "type": "string", "maxLength": 40 },
+        "durationHours": { "type": "number" },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "out_of_stock", "maintenance", "updating", "cancelled"] },
+        "deliveredKeyId": { "type": "string", "maxLength": 128 },
+        "deliveredKeyValue": { "type": "string", "maxLength": 300 },
+        "recoveryNote": { "type": "string", "maxLength": 300 },
+        "refunded": { "type": "boolean" },
+        "expiryDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "userId", "userEmail", "userName", "panelId", "panelName", "durationId", "durationLabel", "durationHours", "price", "status", "refunded", "createdAt", "updatedAt"]
+    },
+    "UserKey": {
+      "title": "UserKey",
+      "description": "Delivered license key owned exclusively by the buyer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderCode": { "type": "string", "maxLength": 40 },
+        "panelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "panelName": { "type": "string", "maxLength": 100 },
+        "panelLogo": { "type": "string", "maxLength": 150000 },
+        "durationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "durationLabel": { "type": "string", "maxLength": 40 },
+        "durationHours": { "type": "number" },
+        "licenseKey": { "type": "string", "maxLength": 300 },
+        "purchasedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "revoked": { "type": "boolean" }
+      },
+      "required": ["userId", "orderId", "orderCode", "panelId", "panelName", "durationId", "durationLabel", "durationHours", "licenseKey", "purchasedAt", "expiresAt", "revoked"]
+    },
+    "FundRequest": {
+      "title": "FundRequest",
+      "description": "Wallet deposit verification request (bKash, Nagad, Rocket, Upay).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 80 },
+        "userEmail": { "type": "string", "maxLength": 120 },
+        "methodId": { "type": "string", "maxLength": 64 },
+        "methodName": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number" },
+        "senderNumber": { "type": "string", "maxLength": 30 },
+        "transactionId": { "type": "string", "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userEmail", "methodId", "methodName", "amount", "senderNumber", "transactionId", "status", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable wallet balance ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["deposit", "purchase", "refund", "admin_credit", "admin_debit"] },
+        "amount": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amount", "balanceAfter", "description", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Private per-user notification for orders, payments, and key deliveries.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["order", "payment", "key", "panel", "offer", "system"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "message": { "type": "string", "maxLength": 360 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "title", "message", "isRead", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Public storefront announcement for new panels and special offers.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["panel", "offer", "maintenance", "info"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "message": { "type": "string", "maxLength": 400 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "message", "isActive", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StorefrontSettings" },
+      "description": "Public shop branding settings; writable only by Admin."
+    },
+    "/paymentMethods/{methodId}": {
+      "schema": { "$ref": "#/entities/PaymentMethod" },
+      "description": "Configured BD payment gateways (bKash, Nagad, Rocket, Upay)."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Dynamic panel categories."
+    },
+    "/durationTemplates/{durationId}": {
+      "schema": { "$ref": "#/entities/DurationTemplate" },
+      "description": "Global hourly and daily key duration definitions."
+    },
+    "/panels/{panelId}": {
+      "schema": { "$ref": "#/entities/Panel" },
+      "description": "Digital panels catalog."
+    },
+    "/panels/{panelId}/pricing/{durationId}": {
+      "schema": { "$ref": "#/entities/PanelPricing" },
+      "description": "Custom price and stock counters per panel and duration."
+    },
+    "/licenseKeys/{keyId}": {
+      "schema": { "$ref": "#/entities/LicenseKey" },
+      "description": "Admin-only license key vault (single-use tracking)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private customer profiles and wallet balances."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders scoped strictly to owner or Admin."
+    },
+    "/userKeys/{keyId}": {
+      "schema": { "$ref": "#/entities/UserKey" },
+      "description": "Delivered license keys scoped strictly to buyer or Admin."
+    },
+    "/fundRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FundRequest" },
+      "description": "Customer bKash/Nagad deposit verification requests."
+    },
+    "/walletTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Immutable wallet transaction ledger."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Private per-user notifications."
+    },
+    "/announcements/{annId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Public announcements for new panels and special offers."
+    }
+  }
+}

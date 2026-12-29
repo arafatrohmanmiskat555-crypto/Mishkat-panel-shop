@@ -1,0 +1,11 @@
+{
+  "appId": "com.mishkat.panelshop",
+  "appName": "MISHKAT PANEL SHOP",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#FFFFFF"
+  }
+}

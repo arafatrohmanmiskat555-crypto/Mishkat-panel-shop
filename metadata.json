@@ -1,0 +1,6 @@
+{
+  "name": "MISHKAT PANEL SHOP",
+  "description": "Premium digital panel & instant license key storefront with wallet top-up, bKash/Nagad payment verification, live key delivery, and complete admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
