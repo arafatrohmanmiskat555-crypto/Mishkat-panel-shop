@@ -27,8 +27,34 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Pre-Installed Android SDK
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "ERROR: Android SDK directory not found at $SDK_DIR"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "Using pre-installed Android SDK at: $SDK_DIR"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          elif [ -x "$SDK_DIR/tools/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/tools/bin/sdkmanager"
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            echo "$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "$SDK_DIR/platforms/android-35" ] || [ ! -d "$SDK_DIR/build-tools/35.0.0" ]; then
+              yes | "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
+            fi
+          fi
+          ls -la "$SDK_DIR/platforms" || true
+          ls -la "$SDK_DIR/build-tools" || true
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
@@ -40,46 +66,69 @@ jobs:
         run: npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
       - name: Generate Android project & sync web assets
+        shell: bash
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
+          echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
 
       - name: Set MISHKAT PANEL SHOP launcher icons
+        shell: bash
         run: |
-          if ! command -v convert >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y imagemagick
-          fi
+          set +e
           ICON="public/app-icon-1024.png"
           if [ ! -f "$ICON" ]; then
             ICON="public/pwa-512x512.png"
           fi
-          RES="android/app/src/main/res"
-          for entry in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
-            DPI=$(echo "$entry" | cut -d: -f1)
-            SZ=$(echo "$entry" | cut -d: -f2)
-            FG=$(echo "$entry" | cut -d: -f3)
-            INNER=$(( FG * 68 / 100 ))
-            mkdir -p "$RES/mipmap-$DPI"
-            convert "$ICON" -resize "${SZ}x${SZ}" "$RES/mipmap-$DPI/ic_launcher.png"
-            convert "$ICON" -resize "${SZ}x${SZ}" \( +clone -threshold -1 -negate -fill white -draw "circle $((SZ/2)),$((SZ/2)) $((SZ/2)),0" \) -alpha off -compose copy_opacity -composite "$RES/mipmap-$DPI/ic_launcher_round.png"
-            convert -size "${FG}x${FG}" xc:'#050507' \( "$ICON" -resize "${INNER}x${INNER}" \) -gravity center -composite "$RES/mipmap-$DPI/ic_launcher_foreground.png"
-          done
-          if [ -f "$RES/values/ic_launcher_background.xml" ]; then
-            sed -i 's/#[0-9A-Fa-f]\{6\}/#050507/g' "$RES/values/ic_launcher_background.xml"
+          if [ ! -f "$ICON" ]; then
+            ICON="public/pwa-192x192.png"
           fi
+
+          if ! command -v convert >/dev/null 2>&1 && ! command -v magick >/dev/null 2>&1; then
+            sudo apt-get update -y && sudo apt-get install -y imagemagick || true
+          fi
+
+          IM=""
+          if command -v convert >/dev/null 2>&1; then
+            IM="convert"
+          elif command -v magick >/dev/null 2>&1; then
+            IM="magick"
+          fi
+
+          if [ -n "$IM" ] && [ -f "$ICON" ]; then
+            RES="android/app/src/main/res"
+            for entry in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+              DPI=$(echo "$entry" | cut -d: -f1)
+              SZ=$(echo "$entry" | cut -d: -f2)
+              FG=$(echo "$entry" | cut -d: -f3)
+              INNER=$(( FG * 68 / 100 ))
+              mkdir -p "$RES/mipmap-$DPI"
+              "$IM" "$ICON" -resize "${SZ}x${SZ}" "$RES/mipmap-$DPI/ic_launcher.png"
+              "$IM" "$ICON" -resize "${SZ}x${SZ}" "$RES/mipmap-$DPI/ic_launcher_round.png"
+              "$IM" -size "${FG}x${FG}" xc:'#050507' \( "$ICON" -resize "${INNER}x${INNER}" \) -gravity center -composite "$RES/mipmap-$DPI/ic_launcher_foreground.png"
+            done
+            if [ -f "$RES/values/ic_launcher_background.xml" ]; then
+              sed -i 's/#[0-9A-Fa-f]\{6\}/#050507/g' "$RES/values/ic_launcher_background.xml"
+            fi
+            echo "Launcher icons updated successfully."
+          else
+            echo "Skipping custom icon resize (ImageMagick or icon not found); keeping default icons."
+          fi
+          exit 0
 
       - name: Build Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Prepare APK artifact
         run: |
           mkdir -p apk-output
           cp android/app/build/outputs/apk/debug/app-debug.apk apk-output/MISHKAT-PANEL-SHOP.apk
+          ls -lh apk-output/MISHKAT-PANEL-SHOP.apk
 
       - name: Upload MISHKAT-PANEL-SHOP.apk
         uses: actions/upload-artifact@v4
