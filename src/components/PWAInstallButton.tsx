@@ -3,7 +3,7 @@ import { Download, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface Props {
-  variant?: 'card' | 'compact';
+  variant?: 'card' | 'compact' | 'fullWidthDark';
 }
 
 export function PWAInstallButton({ variant = 'card' }: Props) {
@@ -14,17 +14,23 @@ export function PWAInstallButton({ variant = 'card' }: Props) {
     return null;
   }
 
+  const getBtnClass = (installable: boolean) => {
+    if (variant === 'fullWidthDark') {
+      return 'w-full min-h-[48px] px-6 rounded-2xl bg-[#0A0A0C] hover:bg-[#1C1C22] text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer shadow-md transition-colors';
+    }
+    if (variant === 'compact') {
+      return installable
+        ? 'h-9 px-3 rounded-full bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm whitespace-nowrap shrink-0'
+        : 'hidden sm:inline-flex h-9 px-3 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#0F172A] text-xs font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0';
+    }
+    return installable
+      ? 'min-h-[44px] px-5 rounded-full bg-[#E50914] hover:bg-[#C40812] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors'
+      : 'min-h-[44px] px-5 rounded-full bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors';
+  };
+
   if (isInstallable) {
     return (
-      <button
-        type="button"
-        onClick={install}
-        className={
-          variant === 'compact'
-            ? 'h-9 px-3 rounded-full bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm whitespace-nowrap shrink-0'
-            : 'min-h-[44px] px-5 rounded-full bg-[#E50914] hover:bg-[#C40812] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors'
-        }
-      >
+      <button type="button" onClick={install} className={getBtnClass(true)}>
         <Download className="w-4 h-4 shrink-0" />
         <span>Install App</span>
       </button>
@@ -36,11 +42,7 @@ export function PWAInstallButton({ variant = 'card' }: Props) {
       <button
         type="button"
         onClick={() => setShowGuide(true)}
-        className={
-          variant === 'compact'
-            ? 'hidden sm:inline-flex h-9 px-3 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[#0F172A] text-xs font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0'
-            : 'min-h-[44px] px-5 rounded-full bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors'
-        }
+        className={getBtnClass(false)}
       >
         <Smartphone className="w-4 h-4 shrink-0" />
         <span>{isIOS ? 'Install on iOS' : 'Install App'}</span>

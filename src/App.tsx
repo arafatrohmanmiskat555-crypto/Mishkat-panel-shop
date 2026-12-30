@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import {
   Bell,
+  ChevronLeft,
   Home,
   KeyRound,
   LayoutDashboard,
@@ -56,6 +57,8 @@ import { FileSetupModal } from './components/FileSetupModal';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { WelcomeModal } from './components/WelcomeModal';
+import { UpdatePromptModal } from './components/UpdatePromptModal';
+import { checkForAppUpdate, type RemoteVersionInfo } from './utils/appVersion';
 import { configureNativeChrome, signOutNativeSafe } from './utils/nativeAuth';
 import { HomeView } from './views/HomeView';
 import { OrdersView } from './views/OrdersView';
@@ -63,8 +66,6 @@ import { WalletView } from './views/WalletView';
 import { MyKeysView } from './views/MyKeysView';
 import { AccountView } from './views/AccountView';
 import { AdminDashboardView } from './views/AdminDashboardView';
-
-const WELCOME_STORAGE_KEY = 'mishkat_welcome_seen_v1';
 
 function sortTimeMs(value: unknown): number {
   const dt = toDate(value);
@@ -93,27 +94,19 @@ function MainApp() {
   const [transactions, setTransactions] = useState<WalletTransactionRecord[]>([]);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
 
-  // Modals & UI feedback
-  const [welcomeOpen, setWelcomeOpen] = useState(() => {
-    try {
-      return window.localStorage.getItem(WELCOME_STORAGE_KEY) !== '1';
-    } catch {
-      return true;
-    }
-  });
+  // Modals & UI feedback — Welcome popup opens every time user enters the app
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
   const [authOpen, setAuthOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [selectedPanel, setSelectedPanel] = useState<Panel | null>(null);
   const [setupPanel, setSetupPanel] = useState<Panel | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [updateInfo, setUpdateInfo] = useState<RemoteVersionInfo | null>(null);
+  const [swUpdateReady, setSwUpdateReady] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
   const handleCloseWelcome = useCallback(() => {
     setWelcomeOpen(false);
-    try {
-      window.localStorage.setItem(WELCOME_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage errors
-    }
   }, []);
 
   const pendingRegRef = useRef<{ phone: string; displayName: string } | null>(null);
@@ -146,11 +139,87 @@ function MainApp() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  // 1. Validate Firestore connection & configure native APK chrome at boot
+  // 1. Validate Firestore connection, configure native APK chrome & check for live updates
   useEffect(() => {
     testConnection();
     configureNativeChrome();
+
+    let cancelled = false;
+    const runVersionCheck = async () => {
+      const info = await checkForAppUpdate();
+      if (!cancelled && info) {
+        setUpdateInfo(info);
+        setUpdateModalOpen(true);
+      }
+    };
+
+    runVersionCheck();
+
+    const interval = window.setInterval(runVersionCheck, 10 * 60 * 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runVersionCheck();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    // Also listen for PWA Service Worker waiting updates
+    let swCleanup: (() => void) | undefined;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => {
+          if (!reg || cancelled) return;
+          if (reg.waiting) {
+            setSwUpdateReady(true);
+            setUpdateModalOpen(true);
+          }
+          const handleUpdateFound = () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                setSwUpdateReady(true);
+                setUpdateModalOpen(true);
+              }
+            });
+          };
+          reg.addEventListener('updatefound', handleUpdateFound);
+          swCleanup = () => reg.removeEventListener('updatefound', handleUpdateFound);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+      swCleanup?.();
+    };
   }, []);
+
+  const handleManualUpdateCheck = useCallback(async () => {
+    const info = await checkForAppUpdate();
+    if (info) {
+      setUpdateInfo(info);
+      setUpdateModalOpen(true);
+      return;
+    }
+    if ('serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        await reg?.update();
+        if (reg?.waiting) {
+          setSwUpdateReady(true);
+          setUpdateModalOpen(true);
+          return;
+        }
+      } catch {
+        // Ignore SW errors
+      }
+    }
+    pushToast('success', 'You are on the latest version!');
+  }, [pushToast]);
 
   // 2. Track Firebase Auth readiness & Admin status
   useEffect(() => {
@@ -488,6 +557,11 @@ function MainApp() {
     .charAt(0)
     .toUpperCase();
 
+  const shopWords = (settings.shopName || 'MISHKAT PANEL SHOP').trim().split(/\s+/);
+  const firstShopWord = shopWords[0] || 'MISHKAT';
+  const restShopWords = shopWords.slice(1).join(' ') || 'PANEL SHOP';
+  const showBackButton = activeTab === 'orders' || activeTab === 'wallet' || activeTab === 'account';
+
   const navItems: { id: AppTab; label: string; mobileLabel: string; icon: typeof Home }[] = [
     { id: 'home', label: 'Home', mobileLabel: 'Home', icon: Home },
     { id: 'orders', label: 'My Orders', mobileLabel: 'My Order', icon: Package },
@@ -502,21 +576,34 @@ function MainApp() {
       {/* Clean White Sticky Header with Android Status Bar Safe Area */}
       <header className="sticky top-0 z-40 pt-safe bg-white border-b border-slate-200/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
         <div className="max-w-7xl mx-auto h-14 md:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 md:gap-6">
-          {/* Left: Shop Logo & Shop Name */}
-          <button
-            type="button"
-            onClick={() => setActiveTab('home')}
-            className="flex items-center gap-2 min-w-0 shrink cursor-pointer focus-visible:outline-[#E50914]"
-          >
-            <ImageWithFallback
-              src={settings.logoUrl}
-              alt={settings.shopName}
-              className="w-9 h-9 md:w-10 md:h-10 rounded-xl object-cover border border-slate-200 shadow-sm shrink-0"
-            />
-            <span className="font-display text-lg sm:text-xl md:text-2xl font-extrabold tracking-wide uppercase text-[#0F172A] truncate">
-              {settings.shopName}
-            </span>
-          </button>
+          {/* Left: Back arrow (mobile subpages) + Shop Logo & Two-Tone Shop Name */}
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
+            {showBackButton && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('home')}
+                aria-label="Back to home"
+                className="lg:hidden w-8 h-8 -ml-1 rounded-full hover:bg-slate-100 text-[#0A0A0C] flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <ChevronLeft className="w-6 h-6" strokeWidth={2.5} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveTab('home')}
+              className="flex items-center gap-2 min-w-0 shrink cursor-pointer focus-visible:outline-[#E50914]"
+            >
+              <ImageWithFallback
+                src={settings.logoUrl}
+                alt={settings.shopName}
+                className="w-9 h-9 md:w-10 md:h-10 rounded-full object-cover border border-slate-200 shadow-sm shrink-0"
+              />
+              <span className="font-sans text-sm sm:text-base md:text-lg font-black tracking-tight uppercase truncate border-l border-[#E50914]/50 pl-2">
+                <span className="text-[#0A0A0C]">{firstShopWord} </span>
+                <span className="text-[#E50914]">{restShopWords}</span>
+              </span>
+            </button>
+          </div>
 
           {/* Center: Desktop Nav Links */}
           <nav
@@ -667,6 +754,7 @@ function MainApp() {
             onGoToAdmin={() => setActiveTab('admin')}
             onGoToWallet={() => setActiveTab('wallet')}
             onRefreshVerification={handleRefreshVerification}
+            onCheckUpdates={handleManualUpdateCheck}
             onToast={pushToast}
           />
         )}
@@ -823,6 +911,13 @@ function MainApp() {
         settings={settings}
         onClose={handleCloseWelcome}
         onSupportClick={handleSupportClick}
+      />
+
+      <UpdatePromptModal
+        open={updateModalOpen}
+        updateInfo={updateInfo}
+        swUpdateReady={swUpdateReady}
+        onLater={() => setUpdateModalOpen(false)}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

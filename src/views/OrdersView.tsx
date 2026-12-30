@@ -15,6 +15,7 @@ import {
 import { ORDER_STATUS_META, type OrderRecord } from '../types';
 import { copyToClipboard, formatBDT, formatDateTime } from '../utils/format';
 import { ImageWithFallback } from '../components/ImageWithFallback';
+import { MCrownWatermark } from '../components/MCrownWatermark';
 
 interface Props {
   signedIn: boolean;
@@ -297,18 +298,7 @@ export function OrdersView({
         </div>
       )}
 
-      {/* Subtle Watermark M-Crown Emblem matching image #3 */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none flex justify-center pt-4 opacity-[0.14] select-none"
-      >
-        <div className="flex flex-col items-center">
-          <Crown className="w-16 h-12 text-[#E50914] fill-[#E50914] -mb-2" />
-          <span className="font-display text-8xl font-black tracking-tighter text-[#0A0A0C] leading-none">
-            M
-          </span>
-        </div>
-      </div>
+      <MCrownWatermark />
     </div>
   );
 }
