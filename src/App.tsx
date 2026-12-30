@@ -22,7 +22,7 @@ import {
   User as UserIcon,
   Wallet,
 } from 'lucide-react';
-import { auth, db, handleFirestoreError, OperationType, testConnection } from './firebase';
+import { auth, db, testConnection } from './firebase';
 import {
   ADMIN_EMAIL,
   type AnnouncementRecord,
@@ -46,7 +46,7 @@ import {
   markNotificationRead,
   deleteNotification,
 } from './services/shopService';
-import { extractFriendlyError, formatBDT, safeId } from './utils/format';
+import { extractFriendlyError, formatBDT, safeId, toDate } from './utils/format';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastContainer, type ToastItem } from './components/Toast';
 import { ImageWithFallback } from './components/ImageWithFallback';
@@ -55,6 +55,7 @@ import { PurchaseModal } from './components/PurchaseModal';
 import { FileSetupModal } from './components/FileSetupModal';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { WelcomeModal } from './components/WelcomeModal';
 import { configureNativeChrome, signOutNativeSafe } from './utils/nativeAuth';
 import { HomeView } from './views/HomeView';
 import { OrdersView } from './views/OrdersView';
@@ -62,6 +63,13 @@ import { WalletView } from './views/WalletView';
 import { MyKeysView } from './views/MyKeysView';
 import { AccountView } from './views/AccountView';
 import { AdminDashboardView } from './views/AdminDashboardView';
+
+const WELCOME_STORAGE_KEY = 'mishkat_welcome_seen_v1';
+
+function sortTimeMs(value: unknown): number {
+  const dt = toDate(value);
+  return dt ? dt.getTime() : Number.MAX_SAFE_INTEGER;
+}
 
 function MainApp() {
   const [activeTab, setActiveTab] = useState<AppTab>('home');
@@ -86,11 +94,27 @@ function MainApp() {
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
 
   // Modals & UI feedback
+  const [welcomeOpen, setWelcomeOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(WELCOME_STORAGE_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [authOpen, setAuthOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [selectedPanel, setSelectedPanel] = useState<Panel | null>(null);
   const [setupPanel, setSetupPanel] = useState<Panel | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const handleCloseWelcome = useCallback(() => {
+    setWelcomeOpen(false);
+    try {
+      window.localStorage.setItem(WELCOME_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   const pendingRegRef = useRef<{ phone: string; displayName: string } | null>(null);
   const deliveringIdsRef = useRef<Set<string>>(new Set());
@@ -102,6 +126,21 @@ function MainApp() {
       setToasts((prev) => prev.filter((item) => item.id !== id));
     }, 4500);
   }, []);
+
+  const handleSupportClick = useCallback(
+    (label: string, url?: string) => {
+      const clean = (url || settings.supportLink || '').trim();
+      if (!clean) {
+        pushToast(
+          'info',
+          `${label} link is not set yet. Admin can add it under Admin Panel → Shop.`,
+        );
+        return;
+      }
+      window.open(clean, '_blank', 'noopener,noreferrer');
+    },
+    [settings.supportLink, pushToast],
+  );
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
@@ -306,76 +345,17 @@ function MainApp() {
 
     unsubs.push(
       onSnapshot(
-        query(
-          collection(db, 'orders'),
-          where('userId', '==', uid),
-          orderBy('createdAt', 'desc'),
-          limit(100),
-        ),
+        query(collection(db, 'orders'), where('userId', '==', uid), limit(100)),
         (snap) => {
-          setOrders(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<OrderRecord, 'id'>) })));
+          const items = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<OrderRecord, 'id'>) }))
+            .sort((a, b) => sortTimeMs(b.createdAt) - sortTimeMs(a.createdAt));
+          setOrders(items);
         },
         (err) => {
-          if (fbUser.emailVerified) handleFirestoreError(err, OperationType.LIST, 'orders');
-        },
-      ),
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(
-          collection(db, 'userKeys'),
-          where('userId', '==', uid),
-          orderBy('purchasedAt', 'desc'),
-          limit(100),
-        ),
-        (snap) => {
-          setMyKeys(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<UserKeyRecord, 'id'>) })));
-        },
-        (err) => {
-          if (fbUser.emailVerified) handleFirestoreError(err, OperationType.LIST, 'userKeys');
-        },
-      ),
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(
-          collection(db, 'fundRequests'),
-          where('userId', '==', uid),
-          orderBy('createdAt', 'desc'),
-          limit(100),
-        ),
-        (snap) => {
-          setFundRequests(
-            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FundRequestRecord, 'id'>) })),
-          );
-        },
-        (err) => {
-          if (fbUser.emailVerified) handleFirestoreError(err, OperationType.LIST, 'fundRequests');
-        },
-      ),
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(
-          collection(db, 'walletTransactions'),
-          where('userId', '==', uid),
-          orderBy('createdAt', 'desc'),
-          limit(100),
-        ),
-        (snap) => {
-          setTransactions(
-            snap.docs.map((d) => ({
-              id: d.id,
-              ...(d.data() as Omit<WalletTransactionRecord, 'id'>),
-            })),
-          );
-        },
-        (err) => {
+          console.error('Orders listener error:', err);
           if (fbUser.emailVerified) {
-            handleFirestoreError(err, OperationType.LIST, 'walletTransactions');
+            pushToast('error', `Orders sync error: ${extractFriendlyError(err)}`);
           }
         },
       ),
@@ -383,19 +363,66 @@ function MainApp() {
 
     unsubs.push(
       onSnapshot(
-        query(
-          collection(db, 'notifications'),
-          where('userId', '==', uid),
-          orderBy('createdAt', 'desc'),
-          limit(60),
-        ),
+        query(collection(db, 'userKeys'), where('userId', '==', uid), limit(100)),
         (snap) => {
-          setNotifications(
-            snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NotificationRecord, 'id'>) })),
-          );
+          const items = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<UserKeyRecord, 'id'>) }))
+            .sort((a, b) => sortTimeMs(b.purchasedAt) - sortTimeMs(a.purchasedAt));
+          setMyKeys(items);
         },
         (err) => {
-          if (fbUser.emailVerified) handleFirestoreError(err, OperationType.LIST, 'notifications');
+          console.error('MyKeys listener error:', err);
+          if (fbUser.emailVerified) {
+            pushToast('error', `Keys sync error: ${extractFriendlyError(err)}`);
+          }
+        },
+      ),
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'fundRequests'), where('userId', '==', uid), limit(100)),
+        (snap) => {
+          const items = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<FundRequestRecord, 'id'>) }))
+            .sort((a, b) => sortTimeMs(b.createdAt) - sortTimeMs(a.createdAt));
+          setFundRequests(items);
+        },
+        (err) => {
+          console.error('FundRequests listener error:', err);
+        },
+      ),
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'walletTransactions'), where('userId', '==', uid), limit(100)),
+        (snap) => {
+          const items = snap.docs
+            .map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<WalletTransactionRecord, 'id'>),
+            }))
+            .sort((a, b) => sortTimeMs(b.createdAt) - sortTimeMs(a.createdAt));
+          setTransactions(items);
+        },
+        (err) => {
+          console.error('WalletTransactions listener error:', err);
+        },
+      ),
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'notifications'), where('userId', '==', uid), limit(60)),
+        (snap) => {
+          const items = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<NotificationRecord, 'id'>) }))
+            .sort((a, b) => sortTimeMs(b.createdAt) - sortTimeMs(a.createdAt));
+          setNotifications(items);
+        },
+        (err) => {
+          console.error('Notifications listener error:', err);
         },
       ),
     );
@@ -403,7 +430,7 @@ function MainApp() {
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [authReady, uid, emailVerified, fbUser]);
+  }, [authReady, uid, emailVerified, fbUser, pushToast]);
 
   // 5. Real-Time Admin Auto-Delivery Listener
   useEffect(() => {
@@ -412,7 +439,7 @@ function MainApp() {
     const q = query(
       collection(db, 'orders'),
       where('status', '==', 'processing'),
-      limit(5),
+      limit(20),
     );
     const unsub = onSnapshot(
       q,
@@ -603,6 +630,7 @@ function MainApp() {
             onRequireAuth={() => setAuthOpen(true)}
             onGoToKeys={() => setActiveTab('keys')}
             onBrowsePanels={() => setActiveTab('home')}
+            onToast={pushToast}
           />
         )}
 
@@ -622,6 +650,7 @@ function MainApp() {
           <MyKeysView
             signedIn={Boolean(userProfile)}
             keys={myKeys}
+            orders={orders}
             onRequireAuth={() => setAuthOpen(true)}
             onBrowsePanels={() => setActiveTab('home')}
             onToast={pushToast}
@@ -787,6 +816,13 @@ function MainApp() {
           )
         }
         onDelete={(id) => deleteNotification(id).catch(() => {})}
+      />
+
+      <WelcomeModal
+        open={welcomeOpen}
+        settings={settings}
+        onClose={handleCloseWelcome}
+        onSupportClick={handleSupportClick}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

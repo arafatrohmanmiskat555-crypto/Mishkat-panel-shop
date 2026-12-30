@@ -142,59 +142,58 @@ export function WalletView({
     .reduce((sum, r) => sum + Number(r.amount || 0), 0);
 
   return (
-    <div className="space-y-5 pb-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold uppercase tracking-wide text-[#0F172A]">
-          Add Fund &amp; Wallet
-        </h1>
-        <p className="text-sm text-slate-500">
-          Verified Bangladeshi payment gateways with instant balance tracking.
-        </p>
-      </div>
+    <div className="space-y-5 pb-8">
+      {/* Dark Black + Red Diagonal Banner Header */}
+      <div className="relative -mx-3 sm:mx-0 rounded-b-3xl sm:rounded-2xl bg-[#070709] text-white px-5 py-5 overflow-hidden shadow-md">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-6 -top-10 w-44 h-40 bg-gradient-to-bl from-[#E50914] via-[#7F1D1D] to-transparent rotate-[26deg] opacity-90"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-10 -bottom-10 w-24 h-28 bg-[#E50914]/40 rotate-[28deg]"
+        />
 
-      {/* Wallet Balance Hero */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 rounded-2xl bg-[#0F172A] text-white p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="text-xs font-medium text-slate-300">Available Wallet Balance</div>
-            <div className="text-4xl sm:text-5xl font-mono font-bold text-white tabular-nums">
+            <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              Available Wallet Balance
+            </div>
+            <div className="text-4xl sm:text-5xl font-mono font-black text-white tabular-nums leading-none">
               {formatBDT(userProfile.walletBalance)}
             </div>
             <div className="flex items-center gap-2 text-xs text-slate-300 pt-1">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>Protected balance · Instant checkout enabled</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 sm:border-l sm:border-white/15 sm:pl-6 shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-5 sm:border-l sm:border-white/15 sm:pl-6 shrink-0">
             <div>
               <div className="text-[11px] text-slate-400">Total Spent</div>
-              <div className="font-mono text-lg font-bold text-white tabular-nums mt-0.5">
+              <div className="font-mono text-base sm:text-lg font-bold text-white tabular-nums">
                 {formatBDT(userProfile.totalSpent)}
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-400">Pending Top-Up</div>
-              <div className="font-mono text-lg font-bold text-amber-300 tabular-nums mt-0.5">
+              <div className="text-[11px] text-slate-400">Pending</div>
+              <div className="font-mono text-base sm:text-lg font-bold text-amber-300 tabular-nums">
                 {formatBDT(pendingAmount)}
               </div>
             </div>
+            <a
+              href="#add-fund-form"
+              className="h-10 px-4 rounded-full bg-gradient-to-b from-[#FF1E27] to-[#C40812] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-md shadow-[#E50914]/35 whitespace-nowrap"
+            >
+              <Wallet className="w-3.5 h-3.5" />
+              Add Fund
+            </a>
           </div>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-3">
-          <div className="text-sm font-bold text-[#0F172A]">How Verification Works</div>
-          <ol className="text-xs text-slate-600 space-y-2 list-decimal list-inside leading-relaxed">
-            <li>Choose bKash, Nagad, Rocket, or Upay below.</li>
-            <li>Send Money to the shown account number.</li>
-            <li>Submit your Amount, Sender Number, and TrxID.</li>
-            <li>Once verified, funds credit to your wallet securely.</li>
-          </ol>
         </div>
       </div>
 
       {/* Add Fund Form + History */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+      <div id="add-fund-form" className="grid grid-cols-1 lg:grid-cols-5 gap-5">
         <div className="lg:col-span-3 rounded-2xl bg-white border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
           <h2 className="text-xl font-bold uppercase tracking-wide text-[#0F172A]">
             Submit Deposit Request

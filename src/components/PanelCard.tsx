@@ -1,11 +1,15 @@
 import {
   BadgeCheck,
   Ban,
+  CheckCircle2,
+  Flame,
   FolderDown,
   PackageX,
   RefreshCw,
   ShoppingCart,
   Wrench,
+  XCircle,
+  Zap,
 } from 'lucide-react';
 import { PANEL_STATUS_META, type Panel } from '../types';
 import { formatBDT } from '../utils/format';
@@ -23,7 +27,7 @@ export function PanelCard({ panel, onBuyNow, onOpenSetup }: Props) {
   const isOutOfStock = panel.status === 'available' && panel.totalAvailableStock <= 0;
   const showVerified = panel.verified !== false;
 
-  const StatusIcon =
+  const RibbonIcon =
     panel.status === 'maintenance'
       ? Wrench
       : panel.status === 'updating'
@@ -31,13 +35,23 @@ export function PanelCard({ panel, onBuyNow, onOpenSetup }: Props) {
         : panel.status === 'unavailable'
           ? Ban
           : isOutOfStock
-            ? PackageX
+            ? Flame
             : null;
 
   return (
-    <article className="flex flex-col h-full bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-      {/* Fixed Square Product Image */}
-      <div className="relative aspect-square w-full bg-slate-100 overflow-hidden shrink-0">
+    <article className="relative flex items-stretch gap-3 p-2.5 sm:p-3 rounded-[20px] bg-white border-[1.5px] border-[#E50914]/55 shadow-[0_6px_18px_rgba(15,23,42,0.08)] overflow-hidden">
+      {/* Subtle Red & Black Diagonal Corner Accents */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-6 -right-6 w-20 h-16 bg-gradient-to-bl from-[#0A0A0C] via-[#991B1B] to-[#E50914] rotate-[28deg] opacity-90"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-5 -left-5 w-14 h-12 bg-gradient-to-tr from-[#E50914] via-[#0A0A0C] to-transparent rotate-[25deg] opacity-85"
+      />
+
+      {/* Left: Square Product Image with Ribbon */}
+      <div className="relative w-[124px] sm:w-[140px] aspect-square rounded-2xl bg-[#0A0A0C] border-2 border-[#0A0A0C]/10 overflow-hidden shrink-0 shadow-sm z-10">
         <ImageWithFallback
           src={panel.imageUrl || panel.logoUrl}
           alt={panel.name}
@@ -46,57 +60,65 @@ export function PanelCard({ panel, onBuyNow, onOpenSetup }: Props) {
         />
 
         {(isLocked || isOutOfStock) && (
-          <div className="absolute inset-x-0 bottom-0 p-1.5 bg-[#0F172A]/90 text-white flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide">
-            {StatusIcon && <StatusIcon className="w-3 h-3 shrink-0 text-amber-300" />}
-            <span className="truncate">
+          <div className="absolute top-0 left-0 px-2.5 py-1 rounded-br-xl bg-[#E50914] text-white inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black uppercase tracking-wider shadow-md">
+            {RibbonIcon && <RibbonIcon className="w-3 h-3 shrink-0" />}
+            <span className="whitespace-nowrap">
               {isLocked ? statusMeta.shortLabel : 'OUT OF STOCK'}
             </span>
           </div>
         )}
       </div>
 
-      {/* Stable Card Body */}
-      <div className="flex-1 flex flex-col p-2.5 sm:p-3 gap-2">
-        {/* Product Name Strip */}
-        <div className="w-full rounded-lg bg-[#F3F4F6] px-2 py-1.5 text-center">
-          <h3 className="text-xs sm:text-sm font-bold text-[#0F172A] uppercase tracking-tight leading-tight truncate font-sans">
+      {/* Right: Product Info & Stacked Actions */}
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col justify-between gap-1.5 py-0.5">
+        <div className="space-y-1.5 min-w-0 pr-3">
+          {/* Bold Product Title */}
+          <h3 className="font-sans text-[15px] sm:text-base font-black text-[#0A0A0C] uppercase tracking-tight leading-tight truncate">
             {panel.name}
           </h3>
-        </div>
 
-        {/* Verified Badge (only when Admin enabled) + Price Pill */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 min-h-[22px]">
-          {showVerified && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap">
-              <BadgeCheck className="w-3 h-3 shrink-0 text-emerald-600" />
-              Verified
+          {/* Verified Badge + Price Pill */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {showVerified && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] sm:text-[11px] font-bold whitespace-nowrap">
+                <BadgeCheck className="w-3 h-3 shrink-0 text-emerald-600" />
+                Verified
+              </span>
+            )}
+            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[#0A0A0C] text-[10px] sm:text-[11px] font-mono font-extrabold tabular-nums whitespace-nowrap">
+              <Zap className="w-3 h-3 text-[#E50914] fill-[#E50914] shrink-0" />
+              {panel.minPrice > 0 ? formatBDT(panel.minPrice) : '৳0'}
             </span>
-          )}
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] sm:text-[11px] font-mono font-bold tabular-nums whitespace-nowrap">
-            {panel.minPrice > 0 ? formatBDT(panel.minPrice) : '৳0'}
-          </span>
+          </div>
+
+          {/* Availability Status */}
+          <div className="text-[11px] font-bold leading-tight">
+            {isLocked ? (
+              <span className={`inline-flex items-center gap-1 ${statusMeta.colorClass}`}>
+                <PackageX className="w-3.5 h-3.5 shrink-0" />
+                {statusMeta.shortLabel}
+              </span>
+            ) : isOutOfStock ? (
+              <span className="inline-flex items-center gap-1 text-[#E50914]">
+                <XCircle className="w-3.5 h-3.5 fill-[#E50914] text-white shrink-0" />
+                Out of Stock
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-emerald-600 tabular-nums">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                In Stock · {panel.totalAvailableStock}{' '}
+                {panel.totalAvailableStock === 1 ? 'key' : 'keys'}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Stock Status */}
-        <div className="text-center text-[10px] sm:text-[11px] font-medium tabular-nums leading-tight min-h-[15px]">
-          {isLocked ? (
-            <span className={statusMeta.colorClass}>{statusMeta.label}</span>
-          ) : isOutOfStock ? (
-            <span className="text-rose-600 font-semibold">Out of Stock</span>
-          ) : (
-            <span className="text-slate-500">
-              In Stock · {panel.totalAvailableStock}{' '}
-              {panel.totalAvailableStock === 1 ? 'key' : 'keys'}
-            </span>
-          )}
-        </div>
-
-        {/* Actions pinned to bottom: File & Setup ABOVE Buy Now */}
-        <div className="mt-auto space-y-1.5">
+        {/* Stacked Buttons: File & Setup ABOVE Buy Now */}
+        <div className="space-y-1.5 pt-0.5">
           <button
             type="button"
             onClick={() => onOpenSetup(panel)}
-            className="w-full h-[36px] sm:h-[38px] px-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-[11px] sm:text-xs font-bold tracking-wide inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="w-full h-[34px] sm:h-[36px] px-3 rounded-xl bg-[#0A0A0C] hover:bg-[#1E293B] text-white text-[11px] sm:text-xs font-bold tracking-wide inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shadow-sm transition-colors"
           >
             <FolderDown className="w-3.5 h-3.5 shrink-0" />
             <span>File &amp; Setup</span>
@@ -105,15 +127,15 @@ export function PanelCard({ panel, onBuyNow, onOpenSetup }: Props) {
           <button
             type="button"
             onClick={() => onBuyNow(panel)}
-            className={`w-full h-[38px] sm:h-[40px] px-2.5 rounded-xl text-[11px] sm:text-xs font-bold uppercase tracking-wide inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            className={`w-full h-[36px] sm:h-[38px] px-3 rounded-xl text-[11px] sm:text-xs font-extrabold uppercase tracking-wide inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-all ${
               isLocked || isOutOfStock
-                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
-                : 'bg-[#E50914] hover:bg-[#C40812] text-white shadow-sm shadow-[#E50914]/20'
+                ? 'bg-[#E5E7EB] hover:bg-slate-300 text-slate-600 border border-slate-300'
+                : 'bg-gradient-to-b from-[#FF1E27] to-[#C40812] hover:brightness-110 text-white shadow-sm shadow-[#E50914]/30'
             }`}
           >
             <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
             <span>
-              {isLocked ? statusMeta.shortLabel : isOutOfStock ? 'Out of Stock' : 'Buy Now'}
+              {isLocked ? statusMeta.shortLabel : isOutOfStock ? 'OUT OF STOCK' : 'Buy Now'}
             </span>
           </button>
         </div>

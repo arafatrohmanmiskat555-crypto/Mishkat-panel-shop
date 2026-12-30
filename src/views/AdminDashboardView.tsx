@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  BadgeDollarSign,
-  FolderTree,
   KeyRound,
-  LayoutDashboard,
+  Loader2,
   Package,
-  Palette,
   RefreshCw,
+  Settings,
   ShoppingBag,
+  Sparkles,
+  TrendingUp,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -30,8 +30,7 @@ import {
   type StorefrontSettings,
   type UserProfile,
 } from '../types';
-import { extractFriendlyError } from '../utils/format';
-import { AdminOverviewTab } from './admin/AdminOverviewTab';
+import { extractFriendlyError, formatBDT } from '../utils/format';
 import { AdminPanelsTab } from './admin/AdminPanelsTab';
 import { AdminCategoriesDurationsTab } from './admin/AdminCategoriesDurationsTab';
 import { AdminKeysTab } from './admin/AdminKeysTab';
@@ -50,27 +49,16 @@ interface Props {
   onToast: (type: 'success' | 'error' | 'info', msg: string) => void;
 }
 
-type AdminTabId =
-  | 'overview'
-  | 'panels'
-  | 'categories'
-  | 'pricing'
-  | 'keys'
-  | 'orders'
-  | 'funds'
-  | 'customers'
-  | 'branding';
+type AdminMainTab = 'products' | 'orders' | 'keys' | 'payments' | 'customers' | 'shop';
+type ProductSubTab = 'panels' | 'categories' | 'pricing';
 
-const ADMIN_TABS: { id: AdminTabId; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'panels', label: 'Panels', icon: Package },
-  { id: 'categories', label: 'Categories', icon: FolderTree },
-  { id: 'pricing', label: 'Prices', icon: BadgeDollarSign },
-  { id: 'keys', label: 'Keys & Stock', icon: KeyRound },
+const ADMIN_TABS: { id: AdminMainTab; label: string; icon: typeof Package }[] = [
+  { id: 'products', label: 'Products', icon: Package },
   { id: 'orders', label: 'Orders', icon: ShoppingBag },
-  { id: 'funds', label: 'Payments', icon: Wallet },
+  { id: 'keys', label: 'Keys', icon: KeyRound },
+  { id: 'payments', label: 'Payments', icon: Wallet },
   { id: 'customers', label: 'Customers', icon: Users },
-  { id: 'branding', label: 'Branding', icon: Palette },
+  { id: 'shop', label: 'Shop', icon: Settings },
 ];
 
 export function AdminDashboardView({
@@ -84,7 +72,8 @@ export function AdminDashboardView({
   onBackToShop,
   onToast,
 }: Props) {
-  const [tab, setTab] = useState<AdminTabId>('overview');
+  const [tab, setTab] = useState<AdminMainTab>('products');
+  const [productSubTab, setProductSubTab] = useState<ProductSubTab>('panels');
   const [pricingPanelId, setPricingPanelId] = useState('');
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [fundRequests, setFundRequests] = useState<FundRequestRecord[]>([]);
@@ -118,7 +107,7 @@ export function AdminDashboardView({
     setInitializing(true);
     try {
       await initializeStarterStorefront();
-      onToast('success', 'Starter categories, durations, and BD payment gateways initialized!');
+      onToast('success', 'Default categories, durations, and payment methods initialized!');
     } catch (err) {
       onToast('error', extractFriendlyError(err));
     } finally {
@@ -138,39 +127,105 @@ export function AdminDashboardView({
     }
   };
 
+  const totalRevenue = orders
+    .filter((o) => o.status === 'completed')
+    .reduce((s, o) => s + Number(o.price || 0), 0);
+  const pendingOrders = orders.filter(
+    (o) => o.status === 'processing' || o.status === 'pending' || o.status === 'out_of_stock',
+  ).length;
+  const pendingFunds = fundRequests.filter((f) => f.status === 'pending').length;
+  const totalAvailableKeys = panels.reduce((s, p) => s + Number(p.totalAvailableStock || 0), 0);
+  const needsStarterSetup =
+    categories.length === 0 || durations.length === 0 || paymentMethods.length === 0;
+
   return (
-    <div className="space-y-5 pb-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
-        <div className="flex items-center gap-3">
+    <div className="space-y-4 pb-8">
+      {/* Dark Black + Red Premium Header */}
+      <div className="relative -mx-3 sm:mx-0 rounded-b-3xl sm:rounded-2xl bg-[#070709] text-white px-4 sm:px-6 py-4 overflow-hidden shadow-md">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-8 -top-10 w-44 h-40 bg-gradient-to-bl from-[#E50914] via-[#7F1D1D] to-transparent rotate-[26deg] opacity-90"
+        />
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onBackToShop}
+              className="h-9 px-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Shop
+            </button>
+            <div>
+              <h1 className="font-sans text-xl sm:text-2xl font-black uppercase tracking-wide leading-none">
+                ADMIN <span className="text-[#FF1E27]">PANEL</span>
+              </h1>
+              <p className="text-[11px] text-slate-300 mt-0.5 truncate">
+                {settings.shopName}
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
-            onClick={onBackToShop}
-            className="min-h-[42px] px-4 rounded-full bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+            onClick={loadAdminRecords}
+            disabled={refreshing}
+            className="h-9 px-4 rounded-full bg-gradient-to-b from-[#FF1E27] to-[#C40812] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Storefront
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Sync
           </button>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold uppercase tracking-wide text-[#0F172A] leading-none">
-              Admin Dashboard
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Full store control center for {settings.shopName}
-            </p>
-          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={loadAdminRecords}
-          disabled={refreshing}
-          className="min-h-[42px] px-4 rounded-full bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
-        >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          Sync Data
-        </button>
+        {/* Compact 4-Stat Strip */}
+        <div className="relative z-10 grid grid-cols-4 gap-2 mt-4">
+          {[
+            { label: 'Sales', value: formatBDT(totalRevenue), icon: TrendingUp, target: 'orders' as AdminMainTab },
+            { label: 'Queue', value: String(pendingOrders), icon: ShoppingBag, target: 'orders' as AdminMainTab },
+            { label: 'Funds', value: String(pendingFunds), icon: Wallet, target: 'payments' as AdminMainTab },
+            { label: 'Keys', value: String(totalAvailableKeys), icon: KeyRound, target: 'keys' as AdminMainTab },
+          ].map((stat) => (
+            <button
+              key={stat.label}
+              type="button"
+              onClick={() => setTab(stat.target)}
+              className="rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-2.5 py-2 text-left cursor-pointer transition-colors"
+            >
+              <div className="text-[10px] font-semibold text-slate-300 truncate">{stat.label}</div>
+              <div className="font-mono text-xs sm:text-sm font-black text-white tabular-nums truncate mt-0.5">
+                {stat.value}
+              </div>
+            </button>
+          ))}
+        </div>
       </div>
 
+      {/* One-Click Starter Setup (shown only when store basics are missing) */}
+      {needsStarterSetup && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Sparkles className="w-5 h-5 text-[#E50914] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0A0A0C]">Setup Store Defaults</h3>
+              <p className="text-xs text-slate-600">
+                Add starter categories, durations &amp; bKash/Nagad/Rocket/Upay in one click.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={initializing}
+            onClick={handleInitStarter}
+            className="h-10 px-5 rounded-full bg-[#E50914] hover:bg-[#C40812] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60"
+          >
+            {initializing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Setup Defaults
+          </button>
+        </div>
+      )}
+
+      {/* Clean 6-Tab Essential Navigation */}
       <nav
         aria-label="Admin sections"
         className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
@@ -183,10 +238,10 @@ export function AdminDashboardView({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`h-[40px] px-4 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                 active
-                  ? 'bg-[#E50914] text-white shadow-sm shadow-[#E50914]/25'
-                  : 'bg-white text-[#0F172A] border border-slate-300 hover:border-[#E50914]/60'
+                  ? 'bg-gradient-to-b from-[#FF1E27] to-[#C40812] text-white shadow-sm shadow-[#E50914]/30'
+                  : 'bg-white text-[#0A0A0C] border border-slate-200 shadow-sm hover:border-[#E50914]/50'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -196,75 +251,111 @@ export function AdminDashboardView({
         })}
       </nav>
 
-      {tab === 'overview' && (
-        <AdminOverviewTab
-          settings={settings}
-          panels={panels}
-          categories={categories}
-          durations={durations}
-          paymentMethods={paymentMethods}
-          orders={orders}
-          fundRequests={fundRequests}
-          users={users}
-          initializing={initializing}
-          onInitializeStarter={handleInitStarter}
-          onToggleAutoDeliver={handleToggleAutoDeliver}
-          onSwitchTab={(t) => setTab(t as AdminTabId)}
-        />
+      {/* PRODUCTS (Panels + Categories + Prices) */}
+      {tab === 'products' && (
+        <div className="space-y-4">
+          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
+            {(
+              [
+                { id: 'panels', label: 'Products' },
+                { id: 'categories', label: 'Categories' },
+                { id: 'pricing', label: 'Prices' },
+              ] as const
+            ).map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setProductSubTab(sub.id)}
+                className={`h-8 px-4 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                  productSubTab === sub.id
+                    ? 'bg-[#0A0A0C] text-white'
+                    : 'text-slate-600 hover:text-[#0A0A0C]'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+
+          {productSubTab === 'panels' && (
+            <AdminPanelsTab
+              panels={panels}
+              categories={categories}
+              onManagePricing={(pid) => {
+                setPricingPanelId(pid);
+                setProductSubTab('pricing');
+              }}
+              onToast={onToast}
+            />
+          )}
+
+          {productSubTab === 'categories' && (
+            <AdminCategoriesDurationsTab
+              mode="categories"
+              categories={categories}
+              durations={durations}
+              panels={panels}
+              selectedPanelId={pricingPanelId}
+              onSelectPanelId={setPricingPanelId}
+              onToast={onToast}
+            />
+          )}
+
+          {productSubTab === 'pricing' && (
+            <AdminCategoriesDurationsTab
+              mode="pricing"
+              categories={categories}
+              durations={durations}
+              panels={panels}
+              selectedPanelId={pricingPanelId}
+              onSelectPanelId={setPricingPanelId}
+              onToast={onToast}
+            />
+          )}
+        </div>
       )}
 
-      {tab === 'panels' && (
-        <AdminPanelsTab
-          panels={panels}
-          categories={categories}
-          onManagePricing={(pid) => {
-            setPricingPanelId(pid);
-            setTab('pricing');
-          }}
-          onToast={onToast}
-        />
+      {/* ORDERS (+ Auto-Deliver Toggle) */}
+      {tab === 'orders' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm px-4 py-3 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-extrabold text-[#0A0A0C]">Auto-Deliver Keys</div>
+              <div className="text-[11px] text-slate-500">
+                Automatically assign available keys when orders arrive while Admin is online.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleToggleAutoDeliver(!(settings.autoDeliverEnabled !== false))}
+              className={`h-8 px-4 rounded-full text-xs font-black uppercase cursor-pointer shrink-0 transition-colors ${
+                settings.autoDeliverEnabled !== false
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-200 text-slate-600'
+              }`}
+            >
+              {settings.autoDeliverEnabled !== false ? 'ON' : 'OFF'}
+            </button>
+          </div>
+
+          <AdminOrdersFundsTab
+            mode="orders"
+            adminUid={adminUid}
+            orders={orders}
+            fundRequests={fundRequests}
+            onRefresh={loadAdminRecords}
+            onToast={onToast}
+          />
+        </div>
       )}
 
-      {tab === 'categories' && (
-        <AdminCategoriesDurationsTab
-          mode="categories"
-          categories={categories}
-          durations={durations}
-          panels={panels}
-          selectedPanelId={pricingPanelId}
-          onSelectPanelId={setPricingPanelId}
-          onToast={onToast}
-        />
-      )}
-
-      {tab === 'pricing' && (
-        <AdminCategoriesDurationsTab
-          mode="pricing"
-          categories={categories}
-          durations={durations}
-          panels={panels}
-          selectedPanelId={pricingPanelId}
-          onSelectPanelId={setPricingPanelId}
-          onToast={onToast}
-        />
-      )}
-
+      {/* KEYS */}
       {tab === 'keys' && (
         <AdminKeysTab panels={panels} durations={durations} onToast={onToast} />
       )}
 
-      {tab === 'orders' && (
-        <AdminOrdersFundsTab
-          mode="orders"
-          adminUid={adminUid}
-          orders={orders}
-          fundRequests={fundRequests}
-          onRefresh={loadAdminRecords}
-          onToast={onToast}
-        />
-      )}
-
-      {tab === 'funds' && (
+      {/* PAYMENTS */}
+      {tab === 'payments' && (
         <AdminOrdersFundsTab
           mode="funds"
           adminUid={adminUid}
@@ -275,6 +366,7 @@ export function AdminDashboardView({
         />
       )}
 
+      {/* CUSTOMERS */}
       {tab === 'customers' && (
         <AdminCustomersBrandingTab
           mode="customers"
@@ -287,7 +379,8 @@ export function AdminDashboardView({
         />
       )}
 
-      {tab === 'branding' && (
+      {/* SHOP BRANDING, SUPPORT LINKS & PAYMENT GATEWAYS */}
+      {tab === 'shop' && (
         <AdminCustomersBrandingTab
           mode="branding"
           users={users}

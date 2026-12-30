@@ -62,6 +62,25 @@ export function formatRemaining(expiresAt: unknown): { text: string; expired: bo
   return { text: `${Math.max(1, minutes)}m left`, expired: false };
 }
 
+export function formatCountdown(expiresAt: unknown, nowMs: number): { text: string; expired: boolean } {
+  const date = toDate(expiresAt);
+  if (!date) return { text: '—', expired: false };
+  const diffMs = date.getTime() - nowMs;
+  if (diffMs <= 0) {
+    return { text: 'Expired', expired: true };
+  }
+  const totalSeconds = Math.floor(diffMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  if (days > 0) return { text: `${days}d ${pad(hours)}h ${pad(minutes)}m`, expired: false };
+  if (hours > 0) return { text: `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`, expired: false };
+  return { text: `${pad(minutes)}m ${pad(seconds)}s`, expired: false };
+}
+
 export function slugify(input: string): string {
   const cleaned = input
     .toLowerCase()

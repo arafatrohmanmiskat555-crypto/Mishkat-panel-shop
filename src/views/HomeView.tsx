@@ -286,11 +286,17 @@ export function HomeView({
 
       {/* 5. Centered Section Heading */}
       <section className="space-y-4 pt-1">
-        <div className="flex flex-col items-center justify-center text-center gap-2">
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-tight font-sans">
-            সব প্রোডাক্ট
-          </h1>
-          <span className="w-16 h-1 rounded-full bg-[#E50914]" aria-hidden="true" />
+        <div className="flex flex-col items-center justify-center text-center gap-1.5">
+          <svg viewBox="0 0 24 24" className="w-6 h-6 text-[#E50914] fill-[#E50914]" aria-hidden="true">
+            <path d="M2 18L4 7l5.5 4.5L12 5l2.5 6.5L20 7l2 11H2zm2 2h16v2H4v-2z" />
+          </svg>
+          <div className="flex items-center justify-center gap-2.5 w-full">
+            <span className="h-[3px] w-10 rounded-full bg-gradient-to-r from-transparent to-[#E50914]" aria-hidden="true" />
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#0F172A] tracking-tight font-sans">
+              সব প্রোডাক্ট
+            </h1>
+            <span className="h-[3px] w-10 rounded-full bg-gradient-to-l from-transparent to-[#E50914]" aria-hidden="true" />
+          </div>
         </div>
 
         {/* Product Grid */}
@@ -321,7 +327,7 @@ export function HomeView({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 items-stretch">
             {filteredPanels.map((panel) => (
               <PanelCard
                 key={panel.id}
