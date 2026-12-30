@@ -6,6 +6,7 @@ import {
   signInWithCredential,
   signInWithPopup,
   type Auth,
+  type User,
 } from 'firebase/auth';
 
 /**
@@ -71,7 +72,7 @@ export async function configureNativeChrome(): Promise<void> {
 export async function signInWithGoogleNativeOrWeb(
   auth: Auth,
   googleProvider: GoogleAuthProvider,
-): Promise<void> {
+): Promise<User> {
   if (Capacitor.isNativePlatform()) {
     const platform = Capacitor.getPlatform();
     if (!Capacitor.isPluginAvailable('FirebaseAuthentication')) {
@@ -100,8 +101,8 @@ export async function signInWithGoogleNativeOrWeb(
 
     try {
       const credential = GoogleAuthProvider.credential(idToken);
-      await signInWithCredential(auth, credential);
-      return;
+      const userCred = await signInWithCredential(auth, credential);
+      return userCred.user;
     } catch (err) {
       const realError = formatNativeError(err);
       throw new Error(`Firebase signInWithCredential failed: ${realError}`);
@@ -109,7 +110,8 @@ export async function signInWithGoogleNativeOrWeb(
   }
 
   // Standard Web / PWA flow
-  await signInWithPopup(auth, googleProvider);
+  const userCred = await signInWithPopup(auth, googleProvider);
+  return userCred.user;
 }
 
 export async function signOutNativeSafe(): Promise<void> {

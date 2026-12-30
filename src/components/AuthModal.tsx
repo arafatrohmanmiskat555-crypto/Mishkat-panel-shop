@@ -5,6 +5,7 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   updateProfile,
+  type User as FirebaseUser,
 } from 'firebase/auth';
 import { ArrowLeft, Loader2, Lock, Mail, Phone, User, X } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
@@ -19,6 +20,7 @@ interface Props {
   shopName: string;
   onToast: (type: 'success' | 'error' | 'info', msg: string) => void;
   onPhoneCaptured?: (phone: string, displayName: string) => void;
+  onAuthSuccess?: (user: FirebaseUser) => void;
 }
 
 type AuthMode = 'login' | 'register' | 'forgot';
@@ -30,6 +32,7 @@ export function AuthModal({
   shopName,
   onToast,
   onPhoneCaptured,
+  onAuthSuccess,
 }: Props) {
   const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState('');
@@ -47,7 +50,8 @@ export function AuthModal({
     setError('');
     setInfo('');
     try {
-      await signInWithGoogleNativeOrWeb(auth, googleProvider);
+      const signedInUser = await signInWithGoogleNativeOrWeb(auth, googleProvider);
+      onAuthSuccess?.(signedInUser);
       onToast('success', 'Signed in with Google successfully.');
       onClose();
     } catch (err) {
@@ -70,7 +74,8 @@ export function AuthModal({
     setInfo('');
     try {
       if (mode === 'login') {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
+        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        onAuthSuccess?.(cred.user);
         onToast('success', 'Welcome back!');
         onClose();
       } else if (mode === 'register') {

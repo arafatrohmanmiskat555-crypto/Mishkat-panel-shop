@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { sendEmailVerification } from 'firebase/auth';
 import {
+  AlertTriangle,
   Check,
   ClipboardList,
   Crown,
@@ -32,6 +33,7 @@ interface Props {
   userProfile: UserProfile | null;
   isAdmin: boolean;
   isVerified: boolean;
+  profileSyncError?: string | null;
   onRequireAuth: () => void;
   onSignOut: () => void;
   onGoToAdmin: () => void;
@@ -45,6 +47,7 @@ export function AccountView({
   userProfile,
   isAdmin,
   isVerified,
+  profileSyncError,
   onRequireAuth,
   onSignOut,
   onGoToAdmin,
@@ -58,11 +61,16 @@ export function AccountView({
   const [editingField, setEditingField] = useState<'name' | 'phone' | null>(null);
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   useEffect(() => {
     setDisplayName(userProfile?.displayName || '');
     setPhone(userProfile?.phone || '');
   }, [userProfile?.displayName, userProfile?.phone]);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [userProfile?.photoURL]);
 
   if (!userProfile) {
     return (
@@ -156,10 +164,12 @@ export function AccountView({
         <div className="relative z-10 flex items-center gap-4">
           {/* Avatar inside crisp red ring */}
           <div className="w-[74px] h-[74px] sm:w-[82px] sm:h-[82px] rounded-full border-[2.5px] border-[#E50914] bg-[#0A0A0C] p-1 shrink-0 shadow-[0_0_20px_rgba(229,9,20,0.35)]">
-            {userProfile.photoURL ? (
+            {userProfile.photoURL && !avatarFailed ? (
               <img
                 src={userProfile.photoURL}
                 alt={userProfile.displayName}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
                 className="w-full h-full rounded-full object-cover block"
               />
             ) : (
@@ -187,6 +197,22 @@ export function AccountView({
           </div>
         </div>
       </div>
+
+      {/* Firestore Sync Warning (only if database rules/connection failed) */}
+      {profileSyncError && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-[#E50914] shrink-0 mt-0.5" />
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-sm font-black text-rose-900">
+              Account Logged In · Database Sync Issue
+            </div>
+            <p className="text-xs text-rose-800 break-words leading-relaxed">
+              You are signed in as <strong>{userProfile.email}</strong>, but Firestore could not sync
+              your wallet/profile yet: {profileSyncError}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Email Verification Notice (when needed) */}
       {!isVerified && (

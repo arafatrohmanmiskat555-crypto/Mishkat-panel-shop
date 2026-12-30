@@ -72,11 +72,31 @@ function sortTimeMs(value: unknown): number {
   return dt ? dt.getTime() : Number.MAX_SAFE_INTEGER;
 }
 
+function buildFallbackProfile(user: User, pending?: { phone?: string; displayName?: string } | null): UserProfile {
+  return {
+    uid: user.uid,
+    displayName: (
+      pending?.displayName ||
+      user.displayName ||
+      user.email?.split('@')[0] ||
+      'Customer'
+    ).slice(0, 80),
+    email: (user.email || '').slice(0, 120),
+    phone: (pending?.phone || '').slice(0, 30),
+    photoURL: (user.photoURL || '').slice(0, 500),
+    walletBalance: 0,
+    totalSpent: 0,
+    ordersCount: 0,
+    isBlocked: false,
+  };
+}
+
 function MainApp() {
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [authReady, setAuthReady] = useState(false);
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [profileSyncError, setProfileSyncError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
   // Storefront data
@@ -225,6 +245,21 @@ function MainApp() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFbUser(user);
+      if (user) {
+        setUserProfile((prev) =>
+          prev && prev.uid === user.uid
+            ? {
+                ...prev,
+                email: prev.email || user.email || '',
+                displayName: prev.displayName || user.displayName || user.email?.split('@')[0] || 'Customer',
+                photoURL: prev.photoURL || user.photoURL || '',
+              }
+            : buildFallbackProfile(user, pendingRegRef.current),
+        );
+      } else {
+        setUserProfile(null);
+        setProfileSyncError(null);
+      }
       if (user && user.emailVerified) {
         let adminFlag = user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
         if (!adminFlag) {
@@ -307,7 +342,10 @@ function MainApp() {
           const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Panel, 'id'>) }));
           setPanels(items);
         },
-        (err) => console.error('Panels listener error:', err),
+        (err) => {
+          console.error('Panels listener error:', err);
+          pushToast('error', `Products load error: ${extractFriendlyError(err)}`);
+        },
       ),
     );
 
@@ -349,6 +387,7 @@ function MainApp() {
   useEffect(() => {
     if (!authReady || !uid || !fbUser) {
       setUserProfile(null);
+      setProfileSyncError(null);
       setOrders([]);
       setMyKeys([]);
       setFundRequests([]);
@@ -356,6 +395,14 @@ function MainApp() {
       setNotifications([]);
       return;
     }
+
+    // Ensure the Account, Header, Orders, Keys & Wallet views immediately show
+    // the signed-in Gmail account even while Firestore loads or if rules aren't deployed yet.
+    setUserProfile((prev) =>
+      prev && prev.uid === uid
+        ? prev
+        : buildFallbackProfile(fbUser, pendingRegRef.current),
+    );
 
     const userDocRef = doc(db, 'users', uid);
 
@@ -378,19 +425,14 @@ function MainApp() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-        } else if (!snap.exists() && !fbUser.emailVerified) {
-          setUserProfile({
-            uid,
-            displayName: fbUser.displayName || fbUser.email?.split('@')[0] || 'Customer',
-            email: fbUser.email || '',
-            walletBalance: 0,
-            totalSpent: 0,
-            ordersCount: 0,
-            isBlocked: false,
-          });
+          setProfileSyncError(null);
+        } else if (snap.exists()) {
+          setProfileSyncError(null);
         }
       } catch (err) {
+        const friendly = extractFriendlyError(err);
         console.error('ensureProfile error:', err);
+        setProfileSyncError(friendly);
       }
     };
 
@@ -403,11 +445,19 @@ function MainApp() {
         userDocRef,
         (snap) => {
           if (snap.exists()) {
-            setUserProfile({ ...(snap.data() as UserProfile), uid: snap.id });
+            const data = snap.data() as UserProfile;
+            setUserProfile({
+              ...data,
+              uid: snap.id,
+              photoURL: data.photoURL || fbUser.photoURL || '',
+            });
+            setProfileSyncError(null);
           }
         },
         (err) => {
+          const friendly = extractFriendlyError(err);
           console.error('User profile listener error:', err);
+          setProfileSyncError(friendly);
         },
       ),
     );
@@ -749,6 +799,7 @@ function MainApp() {
             userProfile={userProfile}
             isAdmin={isAdmin}
             isVerified={emailVerified}
+            profileSyncError={profileSyncError}
             onRequireAuth={() => setAuthOpen(true)}
             onSignOut={handleSignOut}
             onGoToAdmin={() => setActiveTab('admin')}
@@ -869,6 +920,21 @@ function MainApp() {
         onToast={pushToast}
         onPhoneCaptured={(phone, displayName) => {
           pendingRegRef.current = { phone, displayName };
+        }}
+        onAuthSuccess={(signedInUser) => {
+          setFbUser(signedInUser);
+          setUserProfile((prev) =>
+            prev && prev.uid === signedInUser.uid
+              ? prev
+              : buildFallbackProfile(signedInUser, pendingRegRef.current),
+          );
+          if (
+            signedInUser.emailVerified &&
+            signedInUser.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+          ) {
+            setIsAdmin(true);
+          }
+          setAuthReady(true);
         }}
       />
 

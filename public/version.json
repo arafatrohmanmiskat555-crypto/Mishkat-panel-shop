@@ -1,6 +1,6 @@
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "updatedAt": "2026-12-30",
-  "title": "New Design & Auto-Update System",
-  "notes": "Welcome popup every open, exact Account, Add Fund, My Orders, My Keys & Product Card design updates, plus safe one-tap updates."
+  "title": "Google Login & Account Sync Fix",
+  "notes": "Fixed Firestore (default) database connection and instant Google account display in Account, Header, Orders, Keys & Wallet."
 }
