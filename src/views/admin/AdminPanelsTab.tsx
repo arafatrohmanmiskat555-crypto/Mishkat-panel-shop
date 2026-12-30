@@ -1,4 +1,5 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { type UploadTask } from 'firebase/storage';
 import {
   ArrowDown,
   ArrowUp,
@@ -28,6 +29,12 @@ import {
   type SetupOptionType,
 } from '../../types';
 import { compressImageFile, extractFriendlyError, formatBDT, safeId } from '../../utils/format';
+import {
+  formatFileSize,
+  MAX_SETUP_FILE_BYTES,
+  startSetupFileUpload,
+  type UploadProgressInfo,
+} from '../../utils/storageUpload';
 import { ImageWithFallback } from '../../components/ImageWithFallback';
 
 interface Props {
@@ -121,6 +128,11 @@ export function AdminPanelsTab({ panels, categories, onManagePricing, onToast }:
 
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgressMap, setUploadProgressMap] = useState<
+    Record<string, UploadProgressInfo & { fileName: string }>
+  >({});
+  const uploadTasksRef = useRef<Record<string, UploadTask | undefined>>({});
+  const activeUploadCount = Object.keys(uploadProgressMap).length;
 
   const resetForm = () => {
     setEditingId(null);
@@ -274,32 +286,92 @@ export function AdminPanelsTab({ panels, categories, onManagePricing, onToast }:
     });
   };
 
+  const cancelSetupUpload = (optionId: string) => {
+    const task = uploadTasksRef.current[optionId];
+    if (task) {
+      task.cancel();
+      delete uploadTasksRef.current[optionId];
+    }
+    setUploadProgressMap((prev) => {
+      const next = { ...prev };
+      delete next[optionId];
+      return next;
+    });
+  };
+
   const handleSetupFileUpload = async (e: ChangeEvent<HTMLInputElement>, optionId: string) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
 
-    // Firestore document limit is 1 MB; warn clearly for large APKs so user pastes a direct download link
-    if (file.size > 180 * 1024) {
+    if (file.size > MAX_SETUP_FILE_BYTES) {
       onToast(
         'error',
-        `File is ${Math.round(file.size / 1024)} KB (too large for direct database upload). Upload large APK/ZIP files to Google Drive, MediaFire, or Telegram and paste the Download Link below!`,
+        `File is ${formatFileSize(file.size)}. Maximum supported upload size is 3 GB.`,
       );
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        updateSetupOption(optionId, {
-          fileName: file.name,
-          fileData: reader.result,
-        });
-        onToast('success', `Attached "${file.name}" — click Save Changes.`);
+    // Cancel any previous upload on this option
+    if (uploadTasksRef.current[optionId]) {
+      uploadTasksRef.current[optionId].cancel();
+      delete uploadTasksRef.current[optionId];
+    }
+
+    setUploadProgressMap((prev) => ({
+      ...prev,
+      [optionId]: {
+        fileName: file.name,
+        percent: 0,
+        bytesTransferred: 0,
+        totalBytes: file.size,
+      },
+    }));
+
+    const { task, promise } = startSetupFileUpload({
+      file,
+      panelId: editingId,
+      onProgress: (info) => {
+        setUploadProgressMap((prev) => ({
+          ...prev,
+          [optionId]: {
+            fileName: file.name,
+            ...info,
+          },
+        }));
+      },
+    });
+
+    uploadTasksRef.current[optionId] = task;
+
+    try {
+      const uploaded = await promise;
+      updateSetupOption(optionId, {
+        url: uploaded.downloadUrl,
+        fileName: uploaded.fileName,
+        fileSizeBytes: uploaded.fileSizeBytes,
+        storagePath: uploaded.storagePath,
+        fileData: '',
+      });
+      onToast(
+        'success',
+        `Uploaded "${uploaded.fileName}" (${formatFileSize(uploaded.fileSizeBytes)}) — click Save Changes!`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg !== 'Upload cancelled.') {
+        onToast('error', msg);
+      } else {
+        onToast('info', 'Upload cancelled.');
       }
-    };
-    reader.onerror = () => onToast('error', 'Failed to read file.');
-    reader.readAsDataURL(file);
+    } finally {
+      delete uploadTasksRef.current[optionId];
+      setUploadProgressMap((prev) => {
+        const next = { ...prev };
+        delete next[optionId];
+        return next;
+      });
+    }
   };
 
   const addScreenshotUrl = () => {
@@ -761,8 +833,10 @@ export function AdminPanelsTab({ panels, categories, onManagePricing, onToast }:
                   ))}
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Tip: For large APK files (&gt; 180 KB), upload to Google Drive / MediaFire / Telegram
-                  and paste the direct Download Link in the URL box.
+                  Direct upload supports APK, XAPK, ZIP, OBB &amp; any file up to <strong>3 GB</strong>{' '}
+                  via Firebase Cloud Storage (requires Storage enabled on <code>mishkat-panel</code>{' '}
+                  with Blaze plan &amp; <code>storage.rules</code>). You can also paste a Google Drive,
+                  MediaFire, or Telegram download link directly.
                 </p>
               </div>
 
@@ -861,36 +935,102 @@ export function AdminPanelsTab({ panels, categories, onManagePricing, onToast }:
                       </div>
 
                       {opt.type !== 'details' && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <input
-                            type="url"
-                            value={opt.url || ''}
-                            onChange={(e) => updateSetupOption(opt.id, { url: e.target.value })}
-                            placeholder={
-                              opt.type === 'video'
-                                ? 'https://youtube.com/watch?v=...'
-                                : opt.type === 'telegram'
-                                  ? 'https://t.me/...'
-                                  : 'https://... (Direct download or website link)'
-                            }
-                            className="min-h-[40px] px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs text-[#0F172A]"
-                          />
-                          {(opt.type === 'apk' || opt.type === 'custom') && (
-                            <div className="flex items-center gap-2">
-                              <label className="min-h-[40px] px-3 rounded-xl bg-[#0F172A] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-                                <Upload className="w-3.5 h-3.5" />
-                                Upload File
-                                <input
-                                  type="file"
-                                  className="hidden"
-                                  onChange={(e) => handleSetupFileUpload(e, opt.id)}
-                                />
-                              </label>
-                              {opt.fileName && (
-                                <span className="text-[11px] text-emerald-700 font-medium truncate">
-                                  {opt.fileName}
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input
+                              type="url"
+                              value={opt.url || ''}
+                              onChange={(e) => updateSetupOption(opt.id, { url: e.target.value })}
+                              placeholder={
+                                opt.type === 'video'
+                                  ? 'https://youtube.com/watch?v=...'
+                                  : opt.type === 'telegram'
+                                    ? 'https://t.me/...'
+                                    : 'https://... (Direct download or website link)'
+                              }
+                              className="min-h-[40px] px-3 rounded-xl bg-slate-50 border border-slate-300 text-xs text-[#0F172A]"
+                            />
+                            {(opt.type === 'apk' || opt.type === 'custom') && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <label
+                                  className={`min-h-[40px] px-3.5 rounded-xl text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 ${
+                                    uploadProgressMap[opt.id]
+                                      ? 'bg-slate-400 cursor-not-allowed'
+                                      : 'bg-[#0F172A] hover:bg-slate-800 cursor-pointer'
+                                  }`}
+                                >
+                                  {uploadProgressMap[opt.id] ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Upload className="w-3.5 h-3.5" />
+                                  )}
+                                  {uploadProgressMap[opt.id]
+                                    ? `Uploading ${uploadProgressMap[opt.id].percent}%`
+                                    : 'Upload File (up to 3 GB)'}
+                                  <input
+                                    type="file"
+                                    disabled={Boolean(uploadProgressMap[opt.id])}
+                                    className="hidden"
+                                    onChange={(e) => handleSetupFileUpload(e, opt.id)}
+                                  />
+                                </label>
+                                {opt.fileName && !uploadProgressMap[opt.id] && (
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-700 font-semibold max-w-full">
+                                    <span className="truncate max-w-[160px]">{opt.fileName}</span>
+                                    {opt.fileSizeBytes ? (
+                                      <span className="text-emerald-600/90 font-mono shrink-0">
+                                        ({formatFileSize(opt.fileSizeBytes)})
+                                      </span>
+                                    ) : null}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateSetupOption(opt.id, {
+                                          fileName: '',
+                                          fileSizeBytes: undefined,
+                                          storagePath: undefined,
+                                          fileData: '',
+                                        })
+                                      }
+                                      aria-label="Clear file attachment info"
+                                      className="text-emerald-700 hover:text-rose-600 cursor-pointer shrink-0"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {uploadProgressMap[opt.id] && (
+                            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-bold text-[#0F172A] truncate">
+                                  {uploadProgressMap[opt.id].fileName}
                                 </span>
-                              )}
+                                <span className="font-mono font-bold text-[#E50914] shrink-0 tabular-nums">
+                                  {uploadProgressMap[opt.id].percent}% ·{' '}
+                                  {formatFileSize(uploadProgressMap[opt.id].bytesTransferred)} /{' '}
+                                  {formatFileSize(uploadProgressMap[opt.id].totalBytes)}
+                                </span>
+                              </div>
+                              <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-[#E50914] to-[#FF3B44] transition-all duration-150"
+                                  style={{ width: `${uploadProgressMap[opt.id].percent}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                                <span>Keep this page open while uploading large APKs...</span>
+                                <button
+                                  type="button"
+                                  onClick={() => cancelSetupUpload(opt.id)}
+                                  className="font-bold text-rose-600 hover:underline cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -1117,11 +1257,17 @@ export function AdminPanelsTab({ panels, categories, onManagePricing, onToast }:
           <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-200">
             <button
               type="submit"
-              disabled={saving || uploading}
+              disabled={saving || uploading || activeUploadCount > 0}
               className="min-h-[46px] px-6 rounded-full bg-[#E50914] hover:bg-[#C40812] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60 shadow-sm"
             >
-              {(saving || uploading) && <Loader2 className="w-4 h-4 animate-spin" />}
-              {editingId ? 'Save Changes' : 'Create Product'}
+              {(saving || uploading || activeUploadCount > 0) && (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              )}
+              {activeUploadCount > 0
+                ? 'Uploading file...'
+                : editingId
+                  ? 'Save Changes'
+                  : 'Create Product'}
             </button>
             <button
               type="button"

@@ -1,6 +1,6 @@
 {
-  "version": "2.3.0",
+  "version": "2.5.0",
   "updatedAt": "2026-12-30",
-  "title": "Google Login & Account Sync Fix",
-  "notes": "Fixed Firestore (default) database connection and instant Google account display in Account, Header, Orders, Keys & Wallet."
+  "title": "Keys Durations, Back Nav & Unlimited Add Fund",
+  "notes": "Admin Keys now has one-tap 1,2,3,6,12,24 hour and 1,3,7,15,30 day duration presets. Android Back button steps back cleanly with exit confirmation. Add Fund now supports unlimited custom amounts and official bKash, Nagad, Upay & Rocket logos."
 }

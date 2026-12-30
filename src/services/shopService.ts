@@ -289,8 +289,12 @@ function sanitizeSetupOptions(options?: SetupOption[]): SetupOption[] {
     title: String(opt.title || 'Option').trim().slice(0, 80),
     icon: String(opt.icon || 'link').trim().slice(0, 32),
     color: opt.color || 'blue',
-    url: (opt.url || '').trim().slice(0, 600),
+    url: (opt.url || '').trim().slice(0, 1200),
     fileName: (opt.fileName || '').trim().slice(0, 120),
+    ...(typeof opt.fileSizeBytes === 'number' && Number.isFinite(opt.fileSizeBytes) && opt.fileSizeBytes > 0
+      ? { fileSizeBytes: Math.round(opt.fileSizeBytes) }
+      : {}),
+    ...(opt.storagePath ? { storagePath: String(opt.storagePath).trim().slice(0, 300) } : {}),
     fileData: (opt.fileData || '').slice(0, 250000),
     guideText: (opt.guideText || '').trim().slice(0, 4000),
     enabled: opt.enabled !== false,
@@ -934,7 +938,7 @@ export async function submitFundRequest(params: {
       userEmail: params.userEmail.slice(0, 120),
       methodId: params.method.id,
       methodName: params.method.name,
-      amount: Math.max(10, Math.min(500000, Number(params.amount))),
+      amount: Math.max(1, Number(params.amount)),
       senderNumber: params.senderNumber.trim().slice(0, 30),
       transactionId: params.transactionId.trim().toUpperCase().slice(0, 80),
       note: (params.note || '').trim().slice(0, 240),

@@ -1,0 +1,24 @@
+rules_version = '2';
+
+// Copy & paste into Firebase Console (mishkat-panel) -> Build -> Storage -> Rules
+// Allows public downloads of uploaded setup APKs/files and restricts uploads/deletes
+// up to 3 GB strictly to verified Admin accounts.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /setup-files/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'arafatrohmanmiskat555@gmail.com'
+          || firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+        )
+        && (request.resource == null || request.resource.size <= 3 * 1024 * 1024 * 1024);
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

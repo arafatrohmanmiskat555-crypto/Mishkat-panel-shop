@@ -159,6 +159,175 @@ function MainApp() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  // Track navigation state for Android hardware/gesture Back & browser Back interception
+  const tabHistoryRef = useRef<AppTab[]>([]);
+  const prevTabRef = useRef<AppTab>('home');
+  const handlingPopRef = useRef(false);
+  const allowExitRef = useRef(false);
+  const lastBackExitAttemptRef = useRef(0);
+  const navStateRef = useRef({
+    activeTab,
+    welcomeOpen,
+    authOpen,
+    notifOpen,
+    selectedPanel,
+    setupPanel,
+    updateModalOpen,
+    forceReload: Boolean(updateInfo?.forceReload),
+  });
+
+  useEffect(() => {
+    navStateRef.current = {
+      activeTab,
+      welcomeOpen,
+      authOpen,
+      notifOpen,
+      selectedPanel,
+      setupPanel,
+      updateModalOpen,
+      forceReload: Boolean(updateInfo?.forceReload),
+    };
+  }, [
+    activeTab,
+    welcomeOpen,
+    authOpen,
+    notifOpen,
+    selectedPanel,
+    setupPanel,
+    updateModalOpen,
+    updateInfo?.forceReload,
+  ]);
+
+  // Push history entries when user moves forward across tabs
+  useEffect(() => {
+    if (prevTabRef.current === activeTab) return;
+    if (handlingPopRef.current) {
+      handlingPopRef.current = false;
+      prevTabRef.current = activeTab;
+      if (activeTab === 'home') {
+        tabHistoryRef.current = [];
+      }
+      return;
+    }
+
+    const previous = prevTabRef.current;
+    prevTabRef.current = activeTab;
+
+    if (activeTab === 'home') {
+      tabHistoryRef.current = [];
+      return;
+    }
+
+    if (tabHistoryRef.current[tabHistoryRef.current.length - 1] !== previous) {
+      tabHistoryRef.current = [...tabHistoryRef.current.slice(-19), previous];
+    }
+
+    try {
+      window.history.pushState({ mishkatNav: 'tab', tab: activeTab }, '');
+    } catch {
+      // Ignore History API errors on restricted webviews
+    }
+  }, [activeTab]);
+
+  // Arm a history guard so Android APK Back button never exits directly
+  useEffect(() => {
+    try {
+      const currentState = window.history.state as { mishkatNav?: string } | null;
+      if (!currentState?.mishkatNav) {
+        window.history.replaceState({ mishkatNav: 'exit-guard' }, '');
+        window.history.pushState({ mishkatNav: 'root' }, '');
+      }
+    } catch {
+      // Ignore History API errors
+    }
+
+    const onPopState = (event: PopStateEvent) => {
+      if (allowExitRef.current) return;
+
+      const s = navStateRef.current;
+      const stateTag = (event.state as { mishkatNav?: string } | null)?.mishkatNav;
+
+      // 1. Always close the top-most open popup/modal before changing tabs
+      let closedModal = false;
+      if (s.authOpen) {
+        setAuthOpen(false);
+        closedModal = true;
+      } else if (s.selectedPanel) {
+        setSelectedPanel(null);
+        closedModal = true;
+      } else if (s.setupPanel) {
+        setSetupPanel(null);
+        closedModal = true;
+      } else if (s.notifOpen) {
+        setNotifOpen(false);
+        closedModal = true;
+      } else if (s.welcomeOpen) {
+        setWelcomeOpen(false);
+        closedModal = true;
+      } else if (s.updateModalOpen && !s.forceReload) {
+        setUpdateModalOpen(false);
+        closedModal = true;
+      }
+
+      if (closedModal) {
+        try {
+          window.history.pushState(
+            s.activeTab === 'home'
+              ? { mishkatNav: 'root' }
+              : { mishkatNav: 'tab', tab: s.activeTab },
+            '',
+          );
+        } catch {
+          // Ignore
+        }
+        return;
+      }
+
+      // 2. Step back through previous tabs down to Home instead of exiting
+      if (s.activeTab !== 'home') {
+        const nextHistory = [...tabHistoryRef.current];
+        let prevTab = nextHistory.pop() || 'home';
+        while (prevTab === s.activeTab && nextHistory.length > 0) {
+          prevTab = nextHistory.pop() || 'home';
+        }
+        if (prevTab === s.activeTab) prevTab = 'home';
+        tabHistoryRef.current = prevTab === 'home' ? [] : nextHistory;
+        handlingPopRef.current = true;
+        setActiveTab(prevTab);
+
+        if (!stateTag || stateTag === 'exit-guard') {
+          try {
+            window.history.pushState({ mishkatNav: 'root' }, '');
+          } catch {
+            // Ignore
+          }
+        }
+        return;
+      }
+
+      // 3. On Home with no modals: require pressing Back twice within 2 seconds to exit
+      const now = Date.now();
+      if (now - lastBackExitAttemptRef.current < 2000) {
+        allowExitRef.current = true;
+        window.history.back();
+        return;
+      }
+
+      lastBackExitAttemptRef.current = now;
+      try {
+        window.history.pushState({ mishkatNav: 'root' }, '');
+      } catch {
+        // Ignore
+      }
+      pushToast('info', 'App থেকে বের হতে আবার Back চাপুন');
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [pushToast]);
+
   // 1. Validate Firestore connection, configure native APK chrome & check for live updates
   useEffect(() => {
     testConnection();

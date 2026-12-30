@@ -21,6 +21,7 @@ import {
 } from '../types';
 import { copyToClipboard, extractFriendlyError, formatBDT, formatDateTime } from '../utils/format';
 import { MCrownWatermark } from '../components/MCrownWatermark';
+import { PaymentGatewayLogo } from '../components/PaymentGatewayLogo';
 
 interface Props {
   userProfile: UserProfile | null;
@@ -33,79 +34,6 @@ interface Props {
 }
 
 const PRESET_AMOUNTS = [100, 200, 500, 1000];
-
-function GatewayLogo({ name, accentColor, size = 'sm' }: { name: string; accentColor?: string; size?: 'sm' | 'lg' }) {
-  const lower = name.toLowerCase();
-  const box = size === 'lg' ? 'w-12 h-12' : 'w-7 h-7';
-
-  if (lower.includes('bkash')) {
-    return (
-      <svg viewBox="0 0 48 48" className={`${box} shrink-0`} aria-hidden="true">
-        <polygon points="10,8 28,18 22,29" fill="#E2136E" />
-        <polygon points="28,18 39,20 26,31" fill="#C20D5D" />
-        <polygon points="22,29 26,31 19,42" fill="#F03D8C" />
-        <polygon points="28,18 22,29 14,24" fill="#FF66A8" />
-        <polygon points="39,20 44,23 35,26" fill="#9E0A4C" />
-      </svg>
-    );
-  }
-
-  if (lower.includes('nagad')) {
-    return (
-      <svg viewBox="0 0 48 48" className={`${box} shrink-0`} aria-hidden="true">
-        <circle cx="24" cy="24" r="19" fill="#F7941D" />
-        <circle cx="24" cy="24" r="13" fill="#ED1C24" />
-        <path
-          d="M24 12 C28 16, 33 19, 32 27 C31 32, 27 35, 22 35 C17 35, 15 30, 17 24 C19 19, 24 17, 24 12 Z"
-          fill="#FFF200"
-        />
-        <circle cx="24" cy="25" r="5" fill="#F7941D" />
-      </svg>
-    );
-  }
-
-  if (lower.includes('upay')) {
-    return (
-      <svg viewBox="0 0 48 48" className={`${box} shrink-0`} aria-hidden="true">
-        <path
-          d="M12 18 V26 C12 34, 18 39, 24 39 C30 39, 36 34, 36 26 V18"
-          fill="none"
-          stroke="#0066B3"
-          strokeWidth="6.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M16 25 C18 31, 21 34, 24 34 C27 34, 30 31, 32 25"
-          fill="none"
-          stroke="#FFC20E"
-          strokeWidth="4.5"
-          strokeLinecap="round"
-        />
-        <circle cx="19" cy="14" r="3" fill="#0066B3" />
-        <circle cx="29" cy="14" r="3" fill="#0066B3" />
-      </svg>
-    );
-  }
-
-  if (lower.includes('rocket')) {
-    return (
-      <svg viewBox="0 0 48 48" className={`${box} shrink-0`} aria-hidden="true">
-        <circle cx="24" cy="24" r="19" fill="#8C3494" />
-        <path d="M24 11 L32 26 L26 26 L26 36 L22 36 L22 26 L16 26 Z" fill="#FFFFFF" />
-      </svg>
-    );
-  }
-
-  return (
-    <span
-      className={`${box} rounded-full flex items-center justify-center text-white font-black text-xs shrink-0`}
-      style={{ backgroundColor: accentColor || '#E50914' }}
-      aria-hidden="true"
-    >
-      {name.trim().charAt(0).toUpperCase()}
-    </span>
-  );
-}
 
 export function WalletView({
   userProfile,
@@ -126,7 +54,6 @@ export function WalletView({
   const [senderNumber, setSenderNumber] = useState('');
   const [trxId, setTrxId] = useState('');
   const [note, setNote] = useState('');
-  const [showCustom, setShowCustom] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [copiedNum, setCopiedNum] = useState(false);
   const [historyTab, setHistoryTab] = useState<'requests' | 'ledger'>('requests');
@@ -178,8 +105,8 @@ export function WalletView({
       return;
     }
     const amtNum = Number(amount);
-    if (!Number.isFinite(amtNum) || amtNum < 10) {
-      onToast('error', 'Minimum deposit amount is ৳10.');
+    if (!Number.isFinite(amtNum) || amtNum < 1) {
+      onToast('error', 'Please enter a valid deposit amount (at least ৳1).');
       return;
     }
     if (senderNumber.trim().length < 5) {
@@ -306,7 +233,7 @@ export function WalletView({
                           : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
                       }`}
                     >
-                      <GatewayLogo name={m.name} accentColor={m.accentColor} size="sm" />
+                      <PaymentGatewayLogo name={m.name} accentColor={m.accentColor} size="sm" />
                       <span className="text-xs sm:text-[13px] font-black text-[#0A0A0C] truncate">
                         {m.name}
                       </span>
@@ -345,6 +272,29 @@ export function WalletView({
                 })}
               </div>
 
+              {/* Always-Visible Custom Amount Input (Any Amount — No Limit) */}
+              <div className="rounded-[20px] bg-white border border-slate-200/90 shadow-[0_4px_16px_rgba(15,23,42,0.05)] px-4 py-3 flex items-center gap-3">
+                <span className="w-8 h-8 rounded-full bg-[#0A0A0C] text-white font-black text-base flex items-center justify-center shrink-0">
+                  ৳
+                </span>
+                <div className="flex-1 min-w-0">
+                  <label htmlFor="deposit-amount-input" className="block text-[11px] font-bold text-slate-500">
+                    Enter Amount (যত টাকা ইচ্ছা দিন — কোনো লিমিট নেই)
+                  </label>
+                  <input
+                    id="deposit-amount-input"
+                    type="number"
+                    required
+                    min={1}
+                    step="any"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="e.g. 50, 500, 5000, 50000"
+                    className="w-full bg-transparent text-lg font-mono font-black text-[#0A0A0C] placeholder:text-slate-300 focus:outline-none tabular-nums"
+                  />
+                </div>
+              </div>
+
               {/* Payment Number Dark Crimson Banner + Instructions + Inputs */}
               <div className="rounded-[22px] bg-white border border-slate-200/90 shadow-[0_6px_22px_rgba(15,23,42,0.07)] overflow-hidden">
                 {activeMethod && (
@@ -355,7 +305,7 @@ export function WalletView({
                     />
 
                     <div className="relative z-10 flex items-center gap-2.5 shrink-0">
-                      <GatewayLogo name={activeMethod.name} accentColor={activeMethod.accentColor} size="lg" />
+                      <PaymentGatewayLogo name={activeMethod.name} accentColor={activeMethod.accentColor} size="lg" />
                       <div className="leading-tight">
                         <div className="text-lg sm:text-xl font-black tracking-tight">
                           {activeMethod.name}
@@ -471,50 +421,16 @@ export function WalletView({
                       />
                     </label>
 
-                    {/* Custom Amount / Optional Note toggle */}
-                    <div className="flex items-center justify-between px-1 pt-0.5">
-                      <span className="text-[11px] font-semibold text-slate-500">
-                        Deposit Amount:{' '}
-                        <strong className="font-mono text-[#0A0A0C]">
-                          {Number.isFinite(numericAmount) && numericAmount > 0
-                            ? formatBDT(numericAmount)
-                            : '৳0'}
-                        </strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowCustom((v) => !v)}
-                        className="text-[11px] font-bold text-[#E50914] hover:underline cursor-pointer"
-                      >
-                        {showCustom ? 'Hide custom / note' : 'Custom amount / Note?'}
-                      </button>
-                    </div>
-
-                    {showCustom && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                        <input
-                          type="number"
-                          required
-                          min={10}
-                          max={500000}
-                          step="any"
-                          value={amount}
-                          onChange={(e) => setAmount(e.target.value)}
-                          placeholder="Custom Amount (৳)"
-                          aria-label="Custom Amount in BDT"
-                          className="w-full h-[44px] px-4 rounded-full bg-slate-50 border border-slate-200 focus:border-[#E50914] focus:bg-white text-sm font-mono font-bold text-[#0A0A0C] placeholder:font-sans placeholder:text-slate-400 focus:outline-none"
-                        />
-                        <input
-                          type="text"
-                          maxLength={240}
-                          value={note}
-                          onChange={(e) => setNote(e.target.value)}
-                          placeholder="Note (Optional)"
-                          aria-label="Optional Payment Note"
-                          className="w-full h-[44px] px-4 rounded-full bg-slate-50 border border-slate-200 focus:border-[#E50914] focus:bg-white text-sm text-[#0A0A0C] placeholder:text-slate-400 focus:outline-none"
-                        />
-                      </div>
-                    )}
+                    {/* Optional Note */}
+                    <input
+                      type="text"
+                      maxLength={240}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Note (Optional)"
+                      aria-label="Optional Payment Note"
+                      className="w-full h-[46px] px-4 rounded-full bg-slate-50 border border-slate-200 focus:border-[#E50914] focus:bg-white text-sm text-[#0A0A0C] placeholder:text-slate-400 focus:outline-none transition-colors"
+                    />
                   </div>
                 </div>
               </div>

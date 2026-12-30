@@ -106,6 +106,8 @@ export interface SetupOption {
   color: SetupOptionColor;
   url?: string;
   fileName?: string;
+  fileSizeBytes?: number;
+  storagePath?: string;
   fileData?: string;
   guideText?: string;
   enabled: boolean;
@@ -389,10 +391,10 @@ export const STARTER_DURATIONS: Omit<DurationTemplate, 'id' | 'createdAt' | 'upd
   { label: '3 Hours', labelBn: '৩ ঘণ্টা', group: 'hourly', durationHours: 3, sortOrder: 3, isEnabled: true },
   { label: '6 Hours', labelBn: '৬ ঘণ্টা', group: 'hourly', durationHours: 6, sortOrder: 4, isEnabled: true },
   { label: '12 Hours', labelBn: '১২ ঘণ্টা', group: 'hourly', durationHours: 12, sortOrder: 5, isEnabled: true },
-  { label: '1 Day', labelBn: '১ দিন', group: 'daily', durationHours: 24, sortOrder: 6, isEnabled: true },
-  { label: '3 Days', labelBn: '৩ দিন', group: 'daily', durationHours: 72, sortOrder: 7, isEnabled: true },
-  { label: '7 Days', labelBn: '৭ দিন', group: 'daily', durationHours: 168, sortOrder: 8, isEnabled: true },
-  { label: '10 Days', labelBn: '১০ দিন', group: 'daily', durationHours: 240, sortOrder: 9, isEnabled: true },
+  { label: '24 Hours', labelBn: '২৪ ঘণ্টা', group: 'hourly', durationHours: 24, sortOrder: 6, isEnabled: true },
+  { label: '1 Day', labelBn: '১ দিন', group: 'daily', durationHours: 24, sortOrder: 7, isEnabled: true },
+  { label: '3 Days', labelBn: '৩ দিন', group: 'daily', durationHours: 72, sortOrder: 8, isEnabled: true },
+  { label: '7 Days', labelBn: '৭ দিন', group: 'daily', durationHours: 168, sortOrder: 9, isEnabled: true },
   { label: '15 Days', labelBn: '১৫ দিন', group: 'daily', durationHours: 360, sortOrder: 10, isEnabled: true },
   { label: '30 Days', labelBn: '৩০ দিন', group: 'daily', durationHours: 720, sortOrder: 11, isEnabled: true },
 ];

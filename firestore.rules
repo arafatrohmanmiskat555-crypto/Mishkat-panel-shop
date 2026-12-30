@@ -180,8 +180,8 @@ service cloud.firestore {
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
         && isValidOptionalString(data, 'phone', 30)
         && isValidOptionalString(data, 'photoURL', 500)
-        && data.walletBalance is number && data.walletBalance >= 0 && data.walletBalance <= 10000000
-        && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 100000000
+        && data.walletBalance is number && data.walletBalance >= 0 && data.walletBalance <= 100000000
+        && data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 1000000000
         && data.ordersCount is number && data.ordersCount >= 0
         && data.isBlocked is bool
         && isValidOptionalId(data, 'lastDebitOrderId')
@@ -240,7 +240,7 @@ service cloud.firestore {
         && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 120
         && isValidId(data.methodId)
         && data.methodName is string && data.methodName.size() >= 1 && data.methodName.size() <= 40
-        && data.amount is number && data.amount >= 10 && data.amount <= 500000
+        && data.amount is number && data.amount >= 1 && data.amount <= 100000000
         && data.senderNumber is string && data.senderNumber.size() >= 5 && data.senderNumber.size() <= 30
         && data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 80
         && isValidOptionalString(data, 'note', 240)
@@ -256,8 +256,8 @@ service cloud.firestore {
         && data.keys().hasOnly(['userId', 'type', 'amount', 'balanceAfter', 'referenceId', 'description', 'createdAt'])
         && isValidId(data.userId)
         && data.type in ['deposit', 'purchase', 'refund', 'admin_credit', 'admin_debit']
-        && data.amount is number && data.amount >= -10000000 && data.amount <= 10000000
-        && data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= 10000000
+        && data.amount is number && data.amount >= -100000000 && data.amount <= 100000000
+        && data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= 100000000
         && isValidOptionalId(data, 'referenceId')
         && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
         && data.createdAt is timestamp;

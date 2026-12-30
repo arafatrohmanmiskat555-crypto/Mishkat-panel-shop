@@ -1,18 +1,49 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { CalendarDays, Clock, Loader2, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import {
   addLicenseKeysBulk,
   deleteLicenseKey,
   fetchLicenseKeys,
+  saveDurationTemplate,
   updateLicenseKey,
 } from '../../services/shopService';
 import {
+  type DurationGroup,
   type DurationTemplate,
   type KeyStatus,
   type LicenseKeyRecord,
   type Panel,
 } from '../../types';
 import { extractFriendlyError, formatDateTime } from '../../utils/format';
+
+interface QuickDurationPreset {
+  key: string;
+  shortLabel: string;
+  label: string;
+  labelBn: string;
+  group: DurationGroup;
+  durationHours: number;
+  sortOrder: number;
+}
+
+const HOURLY_PRESETS: QuickDurationPreset[] = [
+  { key: 'hourly_1h', shortLabel: '1h', label: '1 Hour', labelBn: '১ ঘণ্টা', group: 'hourly', durationHours: 1, sortOrder: 1 },
+  { key: 'hourly_2h', shortLabel: '2h', label: '2 Hours', labelBn: '২ ঘণ্টা', group: 'hourly', durationHours: 2, sortOrder: 2 },
+  { key: 'hourly_3h', shortLabel: '3h', label: '3 Hours', labelBn: '৩ ঘণ্টা', group: 'hourly', durationHours: 3, sortOrder: 3 },
+  { key: 'hourly_6h', shortLabel: '6h', label: '6 Hours', labelBn: '৬ ঘণ্টা', group: 'hourly', durationHours: 6, sortOrder: 4 },
+  { key: 'hourly_12h', shortLabel: '12h', label: '12 Hours', labelBn: '১২ ঘণ্টা', group: 'hourly', durationHours: 12, sortOrder: 5 },
+  { key: 'hourly_24h', shortLabel: '24h', label: '24 Hours', labelBn: '২৪ ঘণ্টা', group: 'hourly', durationHours: 24, sortOrder: 6 },
+];
+
+const DAILY_PRESETS: QuickDurationPreset[] = [
+  { key: 'daily_24h', shortLabel: '1d', label: '1 Day', labelBn: '১ দিন', group: 'daily', durationHours: 24, sortOrder: 7 },
+  { key: 'daily_72h', shortLabel: '3d', label: '3 Days', labelBn: '৩ দিন', group: 'daily', durationHours: 72, sortOrder: 8 },
+  { key: 'daily_168h', shortLabel: '7d', label: '7 Days', labelBn: '৭ দিন', group: 'daily', durationHours: 168, sortOrder: 9 },
+  { key: 'daily_360h', shortLabel: '15d', label: '15 Days', labelBn: '১৫ দিন', group: 'daily', durationHours: 360, sortOrder: 10 },
+  { key: 'daily_720h', shortLabel: '30d', label: '30 Days', labelBn: '৩০ দিন', group: 'daily', durationHours: 720, sortOrder: 11 },
+];
+
+const ALL_PRESETS: QuickDurationPreset[] = [...HOURLY_PRESETS, ...DAILY_PRESETS];
 
 interface Props {
   panels: Panel[];
@@ -29,9 +60,74 @@ export function AdminKeysTab({ panels, durations, onToast }: Props) {
   const [statusFilter, setStatusFilter] = useState<'all' | KeyStatus>('all');
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [creatingKey, setCreatingKey] = useState<string | null>(null);
+  const [seedingAll, setSeedingAll] = useState(false);
 
   const activePanelId = panelId || panels[0]?.id || '';
   const activeDurationId = durationId || durations[0]?.id || '';
+
+  const findMatchingDuration = useCallback(
+    (preset: QuickDurationPreset): DurationTemplate | undefined =>
+      durations.find((d) => d.id === preset.key) ||
+      durations.find((d) => d.group === preset.group && d.durationHours === preset.durationHours),
+    [durations],
+  );
+
+  const handleSelectPreset = async (preset: QuickDurationPreset) => {
+    const existing = findMatchingDuration(preset);
+    if (existing) {
+      setDurationId(existing.id);
+      return;
+    }
+    setCreatingKey(preset.key);
+    try {
+      const createdId = await saveDurationTemplate(preset.key, {
+        label: preset.label,
+        labelBn: preset.labelBn,
+        group: preset.group,
+        durationHours: preset.durationHours,
+        sortOrder: preset.sortOrder,
+        isEnabled: true,
+      });
+      setDurationId(createdId);
+      onToast('success', `${preset.label} (${preset.labelBn}) enabled & selected!`);
+    } catch (err) {
+      onToast('error', extractFriendlyError(err));
+    } finally {
+      setCreatingKey(null);
+    }
+  };
+
+  const handleEnableAllStandardDurations = async () => {
+    setSeedingAll(true);
+    try {
+      let created = 0;
+      for (const preset of ALL_PRESETS) {
+        if (!findMatchingDuration(preset)) {
+          await saveDurationTemplate(preset.key, {
+            label: preset.label,
+            labelBn: preset.labelBn,
+            group: preset.group,
+            durationHours: preset.durationHours,
+            sortOrder: preset.sortOrder,
+            isEnabled: true,
+          });
+          created += 1;
+        }
+      }
+      if (created > 0) {
+        onToast('success', `Enabled ${created} standard duration${created === 1 ? '' : 's'}!`);
+      } else {
+        onToast('info', 'All standard durations (1h–24h & 1d–30d) are already enabled.');
+      }
+    } catch (err) {
+      onToast('error', extractFriendlyError(err));
+    } finally {
+      setSeedingAll(false);
+    }
+  };
+
+  const missingCount = ALL_PRESETS.filter((p) => !findMatchingDuration(p)).length;
 
   const loadKeys = useCallback(async () => {
     if (!activePanelId) return;
@@ -167,6 +263,98 @@ export function AdminKeysTab({ panels, durations, onToast }: Props) {
           <span className="font-mono text-lg font-bold text-rose-700 tabular-nums">
             {revokedCount}
           </span>
+        </div>
+      </div>
+
+      {/* Quick Duration Selection: Hourly (1,2,3,6,12,24h) & Daily (1,3,7,15,30d) */}
+      <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-extrabold uppercase tracking-wide text-[#0F172A]">
+            Quick Select Duration (ঘণ্টা ও দিন)
+          </div>
+          {missingCount > 0 && (
+            <button
+              type="button"
+              disabled={seedingAll}
+              onClick={handleEnableAllStandardDurations}
+              className="h-8 px-3 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[#E50914] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {seedingAll ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              Enable All ({missingCount} missing)
+            </button>
+          )}
+        </div>
+
+        {/* Hourly Row */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold text-slate-500 inline-flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[#E50914]" />
+            <span>Hourly (ঘণ্টা): 1, 2, 3, 6, 12, 24</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {HOURLY_PRESETS.map((preset) => {
+              const matched = findMatchingDuration(preset);
+              const isSelected = matched && matched.id === activeDurationId;
+              const isBusy = creatingKey === preset.key;
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  disabled={Boolean(creatingKey)}
+                  onClick={() => handleSelectPreset(preset)}
+                  className={`h-9 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 ${
+                    isSelected
+                      ? 'bg-[#E50914] text-white shadow-sm'
+                      : matched
+                        ? 'bg-slate-50 hover:bg-rose-50 border border-slate-300 text-[#0F172A]'
+                        : 'bg-white hover:bg-rose-50 border border-dashed border-rose-300 text-rose-700'
+                  }`}
+                >
+                  {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                  <span>{preset.labelBn}</span>
+                  <span className="opacity-75 font-mono text-[10px]">({preset.shortLabel})</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Daily Row */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold text-slate-500 inline-flex items-center gap-1.5">
+            <CalendarDays className="w-3.5 h-3.5 text-[#0F172A]" />
+            <span>Daily (দিন): 1, 3, 7, 15, 30</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {DAILY_PRESETS.map((preset) => {
+              const matched = findMatchingDuration(preset);
+              const isSelected = matched && matched.id === activeDurationId;
+              const isBusy = creatingKey === preset.key;
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  disabled={Boolean(creatingKey)}
+                  onClick={() => handleSelectPreset(preset)}
+                  className={`h-9 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60 ${
+                    isSelected
+                      ? 'bg-[#0F172A] text-white shadow-sm'
+                      : matched
+                        ? 'bg-slate-50 hover:bg-slate-100 border border-slate-300 text-[#0F172A]'
+                        : 'bg-white hover:bg-slate-100 border border-dashed border-slate-400 text-slate-700'
+                  }`}
+                >
+                  {isBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                  <span>{preset.labelBn}</span>
+                  <span className="opacity-75 font-mono text-[10px]">({preset.shortLabel})</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

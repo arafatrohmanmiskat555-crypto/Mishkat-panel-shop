@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { type Panel, type SetupOption, type SetupOptionColor } from '../types';
+import { formatFileSize } from '../utils/storageUpload';
 import { ImageWithFallback } from './ImageWithFallback';
 
 interface Props {
@@ -261,6 +262,7 @@ export function FileSetupModal({ panel, onClose, onBuyNow }: Props) {
                               {opt.fileName && (
                                 <span className="block text-[11px] opacity-90 truncate">
                                   {opt.fileName}
+                                  {opt.fileSizeBytes ? ` · ${formatFileSize(opt.fileSizeBytes)}` : ''}
                                 </span>
                               )}
                             </span>
