@@ -1,12 +1,12 @@
 {
-  "projectId": "lucky-lotus-rxq1s",
-  "appId": "1:445805102512:web:fccbeb4b70a2134313c275",
-  "apiKey": "AIzaSyAobWhpxyiS7XTqlWO8ahOQO-2FSw_tsrY",
-  "authDomain": "lucky-lotus-rxq1s.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-60e55efb-129c-448c-8a8b-5d90920ca8d2",
-  "storageBucket": "lucky-lotus-rxq1s.firebasestorage.app",
-  "messagingSenderId": "445805102512",
-  "measurementId": "",
-  "oAuthClientId": "445805102512-sal79pvm4jabdgftksp2sgs5lcbl3ch5.apps.googleusercontent.com",
+  "projectId": "mishkat-panel",
+  "appId": "1:775477402088:web:7160a53b95eeaa35666c5d",
+  "apiKey": "AIzaSyCg2L5X-qEOSXSOFGcAVbab1iJ4TCwahhI",
+  "authDomain": "mishkat-panel.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "mishkat-panel.firebasestorage.app",
+  "messagingSenderId": "775477402088",
+  "measurementId": "G-E5HP911PD6",
+  "oAuthClientId": "775477402088-4h151dqestmu2tm4n8fpvkqrve6vne69.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

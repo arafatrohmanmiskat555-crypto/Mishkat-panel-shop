@@ -62,8 +62,18 @@ jobs:
       - name: Build web app (Vite)
         run: npm run build
 
-      - name: Install Capacitor Android & Native Google Auth tooling
-        run: npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/status-bar@7 @capacitor-firebase/authentication@7
+      - name: Verify Capacitor Android & Native Google Auth dependencies
+        run: |
+          node -e "
+            const pkg = require('./package.json');
+            for (const dep of ['@capacitor/core', '@capacitor/android', '@capacitor/cli', '@capacitor/status-bar', '@capacitor-firebase/authentication']) {
+              if (!pkg.dependencies?.[dep]) {
+                console.error('Missing dependency in package.json:', dep);
+                process.exit(1);
+              }
+            }
+            console.log('All Capacitor dependencies verified in package.json.');
+          "
 
       - name: Generate Android project & configure native WebView / Google Sign-In
         shell: bash
@@ -74,10 +84,16 @@ jobs:
             npx cap add android
           fi
 
-          # Inject Web OAuth Client ID for native Credential Manager Google Sign-In
-          STRINGS="android/app/src/main/res/values/strings.xml"
-          if [ -f "$STRINGS" ] && ! grep -q "default_web_client_id" "$STRINGS"; then
-            sed -i 's|</resources>|    <string name="default_web_client_id" translatable="false">445805102512-sal79pvm4jabdgftksp2sgs5lcbl3ch5.apps.googleusercontent.com</string>\n</resources>|' "$STRINGS"
+          # Required by @capacitor-firebase/authentication so Google Sign-In & Credential Manager are bundled (not compileOnly)
+          VARS_GRADLE="android/variables.gradle"
+          if [ -f "$VARS_GRADLE" ]; then
+            if grep -q "rgcfaIncludeGoogle" "$VARS_GRADLE"; then
+              sed -i 's/rgcfaIncludeGoogle\s*=.*/rgcfaIncludeGoogle = true/' "$VARS_GRADLE"
+            else
+              sed -i 's/^[[:space:]]*ext[[:space:]]*{/ext {\n    rgcfaIncludeGoogle = true/' "$VARS_GRADLE"
+            fi
+            echo "=== android/variables.gradle rgcfaIncludeGoogle ==="
+            grep -n "rgcfaIncludeGoogle" "$VARS_GRADLE" || true
           fi
 
           # Write google-services.json if provided as GitHub Secret or committed in root
@@ -87,6 +103,24 @@ jobs:
           elif [ -f "google-services.json" ]; then
             cp google-services.json android/app/google-services.json
             echo "google-services.json copied from repository root."
+          fi
+
+          # Inject default_web_client_id into strings.xml only when google-services.json does not already provide a Web OAuth client (client_type: 3) to avoid duplicate resource errors
+          WEB_CLIENT_ID="775477402088-4h151dqestmu2tm4n8fpvkqrve6vne69.apps.googleusercontent.com"
+          HAS_GS_WEB_CLIENT=0
+          if [ -f "android/app/google-services.json" ] && grep -Eq '"client_type"[[:space:]]*:[[:space:]]*3' android/app/google-services.json; then
+            HAS_GS_WEB_CLIENT=1
+            echo "google-services.json contains a Web OAuth client (client_type: 3); Gradle will generate default_web_client_id."
+          fi
+
+          STRINGS="android/app/src/main/res/values/strings.xml"
+          if [ -f "$STRINGS" ] && [ "$HAS_GS_WEB_CLIENT" -eq 0 ]; then
+            if grep -q "default_web_client_id" "$STRINGS"; then
+              sed -i "s|<string name=\"default_web_client_id\"[^>]*>.*</string>|<string name=\"default_web_client_id\" translatable=\"false\">${WEB_CLIENT_ID}</string>|" "$STRINGS"
+            else
+              sed -i "s|</resources>|    <string name=\"default_web_client_id\" translatable=\"false\">${WEB_CLIENT_ID}</string>\n</resources>|" "$STRINGS"
+            fi
+            echo "Injected default_web_client_id into strings.xml: $WEB_CLIENT_ID"
           fi
 
           # Lock WebView zoom, text zoom (100%), and overscroll for stable native mobile UI
@@ -125,6 +159,14 @@ jobs:
           fi
 
           npx cap sync android
+
+          echo "=== Registered Capacitor plugins ==="
+          cat android/app/src/main/assets/capacitor.plugins.json || true
+          grep -q "FirebaseAuthentication" android/app/src/main/assets/capacitor.plugins.json || {
+            echo "ERROR: FirebaseAuthentication plugin was NOT registered by npx cap sync android!"
+            exit 1
+          }
+
           echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
 
       - name: Set MISHKAT PANEL SHOP launcher icons

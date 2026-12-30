@@ -51,7 +51,13 @@ export function AuthModal({
       onToast('success', 'Signed in with Google successfully.');
       onClose();
     } catch (err) {
-      setError(extractFriendlyError(err));
+      const rawMsg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null
+            ? JSON.stringify(err)
+            : String(err);
+      setError(rawMsg || 'Google Sign-In failed.');
     } finally {
       setBusy(false);
     }
