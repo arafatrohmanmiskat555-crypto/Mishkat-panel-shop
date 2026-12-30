@@ -32,6 +32,10 @@ import {
   type PanelStatus,
   type PaymentAccountType,
   type PaymentMethod,
+  type PlatformTag,
+  type ProductDetails,
+  type RootTag,
+  type SetupOption,
   STARTER_CATEGORIES,
   STARTER_DURATIONS,
   STARTER_PAYMENT_METHODS,
@@ -277,15 +281,68 @@ export async function deleteDurationTemplate(id: string): Promise<void> {
 // ---------------------------------------------------------------------------
 // Panels & Per-Duration Custom Pricing
 // ---------------------------------------------------------------------------
+function sanitizeSetupOptions(options?: SetupOption[]): SetupOption[] {
+  if (!Array.isArray(options)) return [];
+  return options.slice(0, 25).map((opt) => ({
+    id: String(opt.id || safeId('opt')).slice(0, 64),
+    type: opt.type || 'custom',
+    title: String(opt.title || 'Option').trim().slice(0, 80),
+    icon: String(opt.icon || 'link').trim().slice(0, 32),
+    color: opt.color || 'blue',
+    url: (opt.url || '').trim().slice(0, 600),
+    fileName: (opt.fileName || '').trim().slice(0, 120),
+    fileData: (opt.fileData || '').slice(0, 250000),
+    guideText: (opt.guideText || '').trim().slice(0, 4000),
+    enabled: opt.enabled !== false,
+  }));
+}
+
+function sanitizeProductDetails(details?: ProductDetails): ProductDetails {
+  if (!details) return {};
+  const extraLinks = Array.isArray(details.extraLinks)
+    ? details.extraLinks
+        .filter((l) => l && (l.label?.trim() || l.url?.trim()))
+        .slice(0, 12)
+        .map((l) => ({
+          label: String(l.label || 'Link').trim().slice(0, 80),
+          url: String(l.url || '').trim().slice(0, 500),
+        }))
+    : [];
+  const screenshots = Array.isArray(details.screenshots)
+    ? details.screenshots
+        .filter((s) => typeof s === 'string' && s.trim().length > 0)
+        .slice(0, 6)
+        .map((s) => s.trim().slice(0, 120000))
+    : [];
+  return {
+    usage: (details.usage || '').trim().slice(0, 1000),
+    features: (details.features || '').trim().slice(0, 2000),
+    howToUse: (details.howToUse || '').trim().slice(0, 3000),
+    supportedDevices: (details.supportedDevices || '').trim().slice(0, 500),
+    androidVersion: (details.androidVersion || '').trim().slice(0, 120),
+    iosCompatibility: (details.iosCompatibility || '').trim().slice(0, 120),
+    importantInstructions: (details.importantInstructions || '').trim().slice(0, 2000),
+    videoUrl: (details.videoUrl || '').trim().slice(0, 500),
+    screenshots,
+    extraLinks,
+  };
+}
+
 export async function savePanel(
   id: string | null,
   data: {
     name: string;
     categoryId: string;
     categoryName: string;
+    categoryIds?: string[];
+    platformTags?: PlatformTag[];
+    rootTags?: RootTag[];
+    verified?: boolean;
     logoUrl?: string;
     imageUrl?: string;
     description: string;
+    setupOptions?: SetupOption[];
+    productDetails?: ProductDetails;
     status: PanelStatus;
     statusMessage?: string;
     featured: boolean;
@@ -293,6 +350,14 @@ export async function savePanel(
 ): Promise<string> {
   const docId = id || safeId('panel');
   const path = `panels/${docId}`;
+  const cleanCategoryIds = Array.from(
+    new Set((data.categoryIds && data.categoryIds.length > 0 ? data.categoryIds : [data.categoryId]).filter(Boolean)),
+  ).slice(0, 30);
+  const cleanPlatforms = Array.from(new Set(data.platformTags || [])).slice(0, 10);
+  const cleanRoots = Array.from(new Set(data.rootTags || [])).slice(0, 10);
+  const cleanSetup = sanitizeSetupOptions(data.setupOptions);
+  const cleanDetails = sanitizeProductDetails(data.productDetails);
+
   try {
     if (id) {
       const existing = await getDoc(doc(db, 'panels', id));
@@ -301,9 +366,15 @@ export async function savePanel(
           name: data.name.trim().slice(0, 100),
           categoryId: data.categoryId,
           categoryName: data.categoryName.trim().slice(0, 60),
+          categoryIds: cleanCategoryIds,
+          platformTags: cleanPlatforms,
+          rootTags: cleanRoots,
+          verified: data.verified !== false,
           logoUrl: (data.logoUrl || '').trim().slice(0, 150000),
           imageUrl: (data.imageUrl || '').trim().slice(0, 150000),
-          description: data.description.trim().slice(0, 1000),
+          description: data.description.trim().slice(0, 4000),
+          setupOptions: cleanSetup,
+          productDetails: cleanDetails,
           status: data.status,
           statusMessage: (data.statusMessage || '').trim().slice(0, 200),
           featured: Boolean(data.featured),
@@ -316,9 +387,15 @@ export async function savePanel(
       name: data.name.trim().slice(0, 100),
       categoryId: data.categoryId,
       categoryName: data.categoryName.trim().slice(0, 60),
+      categoryIds: cleanCategoryIds,
+      platformTags: cleanPlatforms,
+      rootTags: cleanRoots,
+      verified: data.verified !== false,
       logoUrl: (data.logoUrl || '').trim().slice(0, 150000),
       imageUrl: (data.imageUrl || '').trim().slice(0, 150000),
-      description: data.description.trim().slice(0, 1000),
+      description: data.description.trim().slice(0, 4000),
+      setupOptions: cleanSetup,
+      productDetails: cleanDetails,
       status: data.status,
       statusMessage: (data.statusMessage || '').trim().slice(0, 200),
       featured: Boolean(data.featured),

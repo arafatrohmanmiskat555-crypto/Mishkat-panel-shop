@@ -83,14 +83,66 @@ export interface DurationTemplate {
   updatedAt?: unknown;
 }
 
+export type PlatformTag = 'android' | 'iphone';
+
+export type RootTag = 'root' | 'non-root';
+
+export type SetupOptionType =
+  | 'video'
+  | 'telegram'
+  | 'apk'
+  | 'website'
+  | 'guide'
+  | 'details'
+  | 'custom';
+
+export type SetupOptionColor = 'red' | 'purple' | 'blue' | 'sky' | 'emerald' | 'navy';
+
+export interface SetupOption {
+  id: string;
+  type: SetupOptionType;
+  title: string;
+  icon: string;
+  color: SetupOptionColor;
+  url?: string;
+  fileName?: string;
+  fileData?: string;
+  guideText?: string;
+  enabled: boolean;
+}
+
+export interface ProductExtraLink {
+  label: string;
+  url: string;
+}
+
+export interface ProductDetails {
+  usage?: string;
+  features?: string;
+  howToUse?: string;
+  supportedDevices?: string;
+  androidVersion?: string;
+  iosCompatibility?: string;
+  importantInstructions?: string;
+  videoUrl?: string;
+  screenshots?: string[];
+  extraLinks?: ProductExtraLink[];
+}
+
 export interface Panel {
   id: string;
   name: string;
   categoryId: string;
   categoryName: string;
+  categoryIds?: string[];
+  platformTags?: PlatformTag[];
+  rootTags?: RootTag[];
+  verified?: boolean;
   logoUrl?: string;
   imageUrl?: string;
   description: string;
+  setupOptions?: SetupOption[];
+  productDetails?: ProductDetails;
   status: PanelStatus;
   statusMessage?: string;
   featured: boolean;

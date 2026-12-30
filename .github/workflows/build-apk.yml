@@ -62,15 +62,68 @@ jobs:
       - name: Build web app (Vite)
         run: npm run build
 
-      - name: Install Capacitor Android tooling
-        run: npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+      - name: Install Capacitor Android & Native Google Auth tooling
+        run: npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/status-bar@7 @capacitor-firebase/authentication@7
 
-      - name: Generate Android project & sync web assets
+      - name: Generate Android project & configure native WebView / Google Sign-In
         shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+
+          # Inject Web OAuth Client ID for native Credential Manager Google Sign-In
+          STRINGS="android/app/src/main/res/values/strings.xml"
+          if [ -f "$STRINGS" ] && ! grep -q "default_web_client_id" "$STRINGS"; then
+            sed -i 's|</resources>|    <string name="default_web_client_id" translatable="false">445805102512-sal79pvm4jabdgftksp2sgs5lcbl3ch5.apps.googleusercontent.com</string>\n</resources>|' "$STRINGS"
+          fi
+
+          # Write google-services.json if provided as GitHub Secret or committed in root
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "google-services.json loaded from GitHub secret."
+          elif [ -f "google-services.json" ]; then
+            cp google-services.json android/app/google-services.json
+            echo "google-services.json copied from repository root."
+          fi
+
+          # Lock WebView zoom, text zoom (100%), and overscroll for stable native mobile UI
+          MAIN_JAVA="android/app/src/main/java/com/mishkat/panelshop/MainActivity.java"
+          mkdir -p "$(dirname "$MAIN_JAVA")"
+          cat << 'EOF' > "$MAIN_JAVA"
+          package com.mishkat.panelshop;
+
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.WebSettings;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      WebSettings settings = this.bridge.getWebView().getSettings();
+                      settings.setSupportZoom(false);
+                      settings.setBuiltInZoomControls(false);
+                      settings.setDisplayZoomControls(false);
+                      settings.setTextZoom(100);
+                      settings.setUseWideViewPort(true);
+                      settings.setLoadWithOverviewMode(false);
+                      this.bridge.getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
+                  }
+              }
+          }
+          EOF
+
+          # Keep Status Bar light with dark icons above white header
+          STYLES="android/app/src/main/res/values/styles.xml"
+          if [ -f "$STYLES" ]; then
+            sed -i 's|</resources>|    </resources>|' "$STYLES"
+          fi
+
           npx cap sync android
           echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
 
@@ -114,7 +167,7 @@ jobs:
             fi
             echo "Launcher icons updated successfully."
           else
-            echo "Skipping custom icon resize (ImageMagick or icon not found); keeping default icons."
+            echo "Skipping custom icon resize; keeping default icons."
           fi
           exit 0
 
@@ -124,11 +177,14 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Prepare APK artifact
+      - name: Print APK SHA-1 & SHA-256 Fingerprints (For Firebase Console Google Sign-In)
+        shell: bash
         run: |
           mkdir -p apk-output
           cp android/app/build/outputs/apk/debug/app-debug.apk apk-output/MISHKAT-PANEL-SHOP.apk
           ls -lh apk-output/MISHKAT-PANEL-SHOP.apk
+          echo "=== Copy these fingerprints into Firebase Console -> Project Settings -> Android App (com.mishkat.panelshop) ==="
+          keytool -printcert -jarfile apk-output/MISHKAT-PANEL-SHOP.apk | grep -E "SHA1:|SHA256:" || true
 
       - name: Upload MISHKAT-PANEL-SHOP.apk
         uses: actions/upload-artifact@v4

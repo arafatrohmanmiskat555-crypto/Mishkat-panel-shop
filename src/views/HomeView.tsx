@@ -1,10 +1,6 @@
 import { useMemo, useState } from 'react';
-import { MessageCircle, Send, Users, X, Plus } from 'lucide-react';
-import {
-  type Category,
-  type Panel,
-  type StorefrontSettings,
-} from '../types';
+import { MessageCircle, Plus, Send, Users, X } from 'lucide-react';
+import { type Category, type Panel, type StorefrontSettings } from '../types';
 import { ImageWithFallback } from '../components/ImageWithFallback';
 import { PanelCard } from '../components/PanelCard';
 
@@ -14,19 +10,91 @@ interface Props {
   panels: Panel[];
   isAdmin: boolean;
   onBuyNow: (panel: Panel) => void;
+  onOpenSetup: (panel: Panel) => void;
   onGoToAdmin: () => void;
   onToast: (type: 'success' | 'error' | 'info', msg: string) => void;
 }
 
 const REFERENCE_CHIPS = [
-  { id: 'all', label: 'ALL', matchKeys: [] as string[] },
-  { id: 'android', label: 'ANDROID', matchKeys: ['android'] },
-  { id: 'iphone', label: 'IPHONE', matchKeys: ['iphone', 'ios'] },
-  { id: 'root', label: 'ROOT', matchKeys: ['root'] },
-  { id: 'non-root', label: 'NON ROOT', matchKeys: ['non-root', 'non root', 'nonroot'] },
-  { id: 'premium', label: 'PREMIUM', matchKeys: ['premium', 'vip'] },
-  { id: 'others', label: 'OTHERS', matchKeys: ['other', 'license', 'digital', 'service'] },
+  { id: 'all', label: 'ALL' },
+  { id: 'android', label: 'ANDROID' },
+  { id: 'iphone', label: 'IPHONE' },
+  { id: 'root', label: 'ROOT' },
+  { id: 'non-root', label: 'NON ROOT' },
+  { id: 'premium', label: 'PREMIUM' },
+  { id: 'others', label: 'OTHERS' },
 ];
+
+function isNonRootText(text: string): boolean {
+  return text.includes('non-root') || text.includes('non root') || text.includes('nonroot');
+}
+
+function getPanelCategoryNames(panel: Panel, catMap: Map<string, Category>): string[] {
+  const ids = panel.categoryIds && panel.categoryIds.length > 0 ? panel.categoryIds : [panel.categoryId];
+  const names: string[] = [];
+  ids.forEach((cid) => {
+    const found = catMap.get(cid);
+    if (found) names.push(found.name.toLowerCase());
+  });
+  if (panel.categoryName) names.push(panel.categoryName.toLowerCase());
+  return names;
+}
+
+function panelMatchesChip(panel: Panel, chipId: string, catMap: Map<string, Category>): boolean {
+  if (chipId === 'all') return true;
+
+  const ids = panel.categoryIds && panel.categoryIds.length > 0 ? panel.categoryIds : [panel.categoryId];
+  if (chipId.startsWith('cat:')) {
+    const targetId = chipId.slice(4);
+    return ids.includes(targetId);
+  }
+
+  const names = getPanelCategoryNames(panel, catMap);
+  const platforms = panel.platformTags || [];
+  const roots = panel.rootTags || [];
+
+  if (chipId === 'android') {
+    if (platforms.includes('android')) return true;
+    return platforms.length === 0 && names.some((n) => n.includes('android'));
+  }
+
+  if (chipId === 'iphone') {
+    if (platforms.includes('iphone')) return true;
+    return platforms.length === 0 && names.some((n) => n.includes('iphone') || n.includes('ios'));
+  }
+
+  if (chipId === 'root') {
+    if (roots.includes('root')) return true;
+    return roots.length === 0 && names.some((n) => n.includes('root') && !isNonRootText(n));
+  }
+
+  if (chipId === 'non-root') {
+    if (roots.includes('non-root')) return true;
+    return roots.length === 0 && names.some((n) => isNonRootText(n));
+  }
+
+  if (chipId === 'premium') {
+    return names.some((n) => n.includes('premium') || n.includes('vip'));
+  }
+
+  if (chipId === 'others') {
+    return names.some(
+      (n) =>
+        n.includes('other') ||
+        n.includes('license') ||
+        n.includes('digital') ||
+        n.includes('service') ||
+        (!n.includes('android') &&
+          !n.includes('iphone') &&
+          !n.includes('ios') &&
+          !n.includes('root') &&
+          !n.includes('premium') &&
+          !n.includes('vip')),
+    );
+  }
+
+  return true;
+}
 
 export function HomeView({
   settings,
@@ -34,6 +102,7 @@ export function HomeView({
   panels,
   isAdmin,
   onBuyNow,
+  onOpenSetup,
   onGoToAdmin,
   onToast,
 }: Props) {
@@ -45,59 +114,42 @@ export function HomeView({
     [categories],
   );
 
-  // Build chip bar combining requested pills + any extra custom categories created by Admin
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, Category>();
+    categories.forEach((c) => map.set(c.id, c));
+    return map;
+  }, [categories]);
+
+  // Combine standard platform/root/group pills with any custom categories created by Admin
   const categoryChips = useMemo(() => {
     const base = [...REFERENCE_CHIPS];
-    const extra: { id: string; label: string; matchKeys: string[]; categoryId?: string }[] = [];
+    const extra: { id: string; label: string }[] = [];
     activeCategories.forEach((c) => {
       const lower = c.name.toLowerCase();
-      const matched = base.some(
-        (b) =>
-          b.id !== 'all' &&
-          b.matchKeys.some((k) => {
-            if (k === 'root') return lower.includes('root') && !lower.includes('non');
-            return lower.includes(k);
-          }),
-      );
-      if (!matched) {
+      const isStandard =
+        lower.includes('android') ||
+        lower.includes('iphone') ||
+        lower.includes('ios') ||
+        lower.includes('root') ||
+        lower.includes('premium') ||
+        lower.includes('vip') ||
+        lower.includes('license') ||
+        lower.includes('digital') ||
+        lower.includes('other');
+      if (!isStandard) {
         extra.push({
           id: `cat:${c.id}`,
           label: c.name.toUpperCase(),
-          matchKeys: [],
-          categoryId: c.id,
         });
       }
     });
     return [...base, ...extra];
   }, [activeCategories]);
 
-  const filteredPanels = useMemo(() => {
-    if (selectedChip === 'all') return panels;
-    if (selectedChip.startsWith('cat:')) {
-      const catId = selectedChip.slice(4);
-      return panels.filter((p) => p.categoryId === catId);
-    }
-    return panels.filter((p) => {
-      const name = p.categoryName.toLowerCase();
-      if (selectedChip === 'root') return name.includes('root') && !name.includes('non');
-      if (selectedChip === 'non-root')
-        return name.includes('non root') || name.includes('non-root') || name.includes('nonroot');
-      if (selectedChip === 'android') return name.includes('android');
-      if (selectedChip === 'iphone') return name.includes('iphone') || name.includes('ios');
-      if (selectedChip === 'premium') return name.includes('premium') || name.includes('vip');
-      if (selectedChip === 'others') {
-        const isKnown =
-          name.includes('android') ||
-          name.includes('iphone') ||
-          name.includes('ios') ||
-          name.includes('root') ||
-          name.includes('premium') ||
-          name.includes('vip');
-        return !isKnown;
-      }
-      return true;
-    });
-  }, [panels, selectedChip]);
+  const filteredPanels = useMemo(
+    () => panels.filter((p) => panelMatchesChip(p, selectedChip, categoryMap)),
+    [panels, selectedChip, categoryMap],
+  );
 
   const handleSupportClick = (label: string, url?: string) => {
     const clean = (url || settings.supportLink || '').trim();
@@ -112,10 +164,10 @@ export function HomeView({
   };
 
   return (
-    <div className="space-y-4 sm:space-y-5 pb-6">
-      {/* 1. Rounded Notice Board (Exact reference style: Dark Navy NOTICE tab + scrolling text + dismiss X) */}
+    <div className="space-y-3.5 sm:space-y-5 pb-6">
+      {/* 1. Rounded Notice Board */}
       {settings.noticeEnabled && settings.noticeBoard && !noticeDismissed && (
-        <div className="flex items-center rounded-full bg-white border border-slate-200 shadow-sm overflow-hidden h-11 sm:h-12">
+        <div className="flex items-center rounded-full bg-white border border-slate-200 shadow-sm overflow-hidden h-11">
           <div className="h-full px-3.5 sm:px-5 bg-[#0F172A] text-white flex items-center gap-2 shrink-0 rounded-r-lg">
             <span className="w-2 h-2 rounded-full bg-white shrink-0" aria-hidden="true" />
             <span className="text-[11px] sm:text-xs font-bold tracking-wider uppercase whitespace-nowrap">
@@ -123,7 +175,7 @@ export function HomeView({
             </span>
           </div>
 
-          <div className="flex-1 overflow-hidden px-3">
+          <div className="flex-1 overflow-hidden px-3 min-w-0">
             <div className="animate-notice-marquee text-xs sm:text-sm font-medium text-[#0F172A]">
               <span className="pr-12">{settings.noticeBoard}</span>
               <span className="pr-12" aria-hidden="true">
@@ -136,28 +188,28 @@ export function HomeView({
             type="button"
             onClick={() => setNoticeDismissed(true)}
             aria-label="Dismiss notice"
-            className="w-8 h-8 mr-1.5 rounded-full bg-[#0F172A] hover:bg-[#1E293B] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            className="w-8 h-8 mr-1.5 rounded-full bg-[#0F172A] text-white flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* 2. Pure Original Banner — STRICT RULE: Zero text overlay, zero badges, zero buttons, zero scrim */}
-      <section className="rounded-2xl overflow-hidden shadow-md shadow-slate-900/10 border border-slate-200/80 bg-[#070709]">
+      {/* 2. Pure Original Banner — Fixed aspect ratio, zero overlays */}
+      <section className="rounded-2xl overflow-hidden shadow-sm border border-slate-200/80 bg-[#070709] aspect-[2/1] w-full">
         <ImageWithFallback
           src={settings.bannerUrl}
           alt={`${settings.shopName} Banner`}
-          className="w-full h-auto block"
+          className="w-full h-full object-cover block"
         />
       </section>
 
-      {/* 3. Three Dark Navy Support Buttons (Exact reference layout: circular white icon + micro label + bold label) */}
+      {/* 3. Three Dark Navy Support Buttons */}
       <section className="grid grid-cols-3 gap-2 sm:gap-3">
         <button
           type="button"
           onClick={() => handleSupportClick('Telegram Support', settings.telegramSupportUrl)}
-          className="min-h-[58px] sm:min-h-[64px] px-2.5 sm:px-4 py-2 rounded-2xl bg-[#0F172A] hover:bg-[#1E293B] text-white shadow-sm flex items-center gap-2 sm:gap-3 transition-colors cursor-pointer text-left overflow-hidden"
+          className="h-[58px] sm:h-[64px] px-2 sm:px-4 rounded-2xl bg-[#0F172A] text-white shadow-sm flex items-center gap-2 sm:gap-3 cursor-pointer text-left overflow-hidden"
         >
           <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white text-[#0F172A] flex items-center justify-center shrink-0">
             <Send className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -175,7 +227,7 @@ export function HomeView({
         <button
           type="button"
           onClick={() => handleSupportClick('Telegram Group', settings.telegramGroupUrl)}
-          className="min-h-[58px] sm:min-h-[64px] px-2.5 sm:px-4 py-2 rounded-2xl bg-[#0F172A] hover:bg-[#1E293B] text-white shadow-sm flex items-center gap-2 sm:gap-3 transition-colors cursor-pointer text-left overflow-hidden"
+          className="h-[58px] sm:h-[64px] px-2 sm:px-4 rounded-2xl bg-[#0F172A] text-white shadow-sm flex items-center gap-2 sm:gap-3 cursor-pointer text-left overflow-hidden"
         >
           <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white text-[#0F172A] flex items-center justify-center shrink-0">
             <Users className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -193,7 +245,7 @@ export function HomeView({
         <button
           type="button"
           onClick={() => handleSupportClick('WhatsApp Support', settings.whatsappSupportUrl)}
-          className="min-h-[58px] sm:min-h-[64px] px-2.5 sm:px-4 py-2 rounded-2xl bg-[#0F172A] hover:bg-[#1E293B] text-white shadow-sm flex items-center gap-2 sm:gap-3 transition-colors cursor-pointer text-left overflow-hidden"
+          className="h-[58px] sm:h-[64px] px-2 sm:px-4 rounded-2xl bg-[#0F172A] text-white shadow-sm flex items-center gap-2 sm:gap-3 cursor-pointer text-left overflow-hidden"
         >
           <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white text-emerald-600 flex items-center justify-center shrink-0">
             <MessageCircle className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -209,8 +261,8 @@ export function HomeView({
         </button>
       </section>
 
-      {/* 4. Rounded Category Navigation Buttons */}
-      <section aria-label="Product categories" className="pt-1">
+      {/* 4. Accurate Multi-Category & Compatibility Filter Pills */}
+      <section aria-label="Product categories" className="pt-0.5">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {categoryChips.map((chip) => {
             const active = selectedChip === chip.id;
@@ -219,10 +271,10 @@ export function HomeView({
                 key={chip.id}
                 type="button"
                 onClick={() => setSelectedChip(chip.id)}
-                className={`min-h-[40px] px-5 rounded-full text-xs sm:text-sm font-bold tracking-wide uppercase whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                className={`h-[38px] px-4 rounded-full text-xs font-bold tracking-wide uppercase whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-[#E50914] text-white shadow-md shadow-[#E50914]/25'
-                    : 'bg-white text-[#0F172A] border border-slate-300 hover:border-[#E50914]/60 hover:text-[#E50914]'
+                    ? 'bg-[#E50914] text-white shadow-sm'
+                    : 'bg-white text-[#0F172A] border border-slate-300'
                 }`}
               >
                 {chip.label}
@@ -232,8 +284,8 @@ export function HomeView({
         </div>
       </section>
 
-      {/* 5. Centered Section Heading matching Reference Screenshot */}
-      <section className="space-y-4 sm:space-y-5 pt-1">
+      {/* 5. Centered Section Heading */}
+      <section className="space-y-4 pt-1">
         <div className="flex flex-col items-center justify-center text-center gap-2">
           <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-tight font-sans">
             সব প্রোডাক্ট
@@ -241,7 +293,7 @@ export function HomeView({
           <span className="w-16 h-1 rounded-full bg-[#E50914]" aria-hidden="true" />
         </div>
 
-        {/* Product Grid or Clean Empty State */}
+        {/* Product Grid */}
         {filteredPanels.length === 0 ? (
           <div className="rounded-2xl bg-white border border-slate-200 shadow-sm px-6 py-12 text-center space-y-3">
             <ImageWithFallback
@@ -254,14 +306,14 @@ export function HomeView({
             </h2>
             <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
               {panels.length === 0
-                ? 'Admin can add panels, upload images, set custom hourly/daily prices, and stock license keys from the Admin Dashboard.'
+                ? 'Admin can add panels, configure multiple categories & compatibility tags, upload setup files, and set custom prices from the Admin Dashboard.'
                 : 'Select ALL or another category to browse available panels.'}
             </p>
             {isAdmin && panels.length === 0 && (
               <button
                 type="button"
                 onClick={onGoToAdmin}
-                className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-full bg-[#E50914] hover:bg-[#C40812] text-white text-sm font-semibold transition-colors cursor-pointer mt-2 shadow-sm"
+                className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-full bg-[#E50914] text-white text-sm font-semibold cursor-pointer mt-2 shadow-sm"
               >
                 <Plus className="w-4 h-4" />
                 Open Admin Dashboard
@@ -269,9 +321,14 @@ export function HomeView({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 items-stretch">
             {filteredPanels.map((panel) => (
-              <PanelCard key={panel.id} panel={panel} onBuyNow={onBuyNow} />
+              <PanelCard
+                key={panel.id}
+                panel={panel}
+                onBuyNow={onBuyNow}
+                onOpenSetup={onOpenSetup}
+              />
             ))}
           </div>
         )}

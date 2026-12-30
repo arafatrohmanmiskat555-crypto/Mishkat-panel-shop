@@ -4,12 +4,12 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signInWithPopup,
   updateProfile,
 } from 'firebase/auth';
 import { ArrowLeft, Loader2, Lock, Mail, Phone, User, X } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { extractFriendlyError } from '../utils/format';
+import { signInWithGoogleNativeOrWeb } from '../utils/nativeAuth';
 import { ImageWithFallback } from './ImageWithFallback';
 
 interface Props {
@@ -47,7 +47,7 @@ export function AuthModal({
     setError('');
     setInfo('');
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithGoogleNativeOrWeb(auth, googleProvider);
       onToast('success', 'Signed in with Google successfully.');
       onClose();
     } catch (err) {

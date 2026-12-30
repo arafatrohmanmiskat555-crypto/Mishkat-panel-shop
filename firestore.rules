@@ -118,13 +118,19 @@ service cloud.firestore {
 
     function isValidPanel(data) {
       return data.keys().hasAll(['name', 'categoryId', 'categoryName', 'description', 'status', 'featured', 'minPrice', 'totalAvailableStock', 'totalSoldStock', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'categoryId', 'categoryName', 'logoUrl', 'imageUrl', 'description', 'status', 'statusMessage', 'featured', 'minPrice', 'totalAvailableStock', 'totalSoldStock', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'categoryId', 'categoryName', 'categoryIds', 'platformTags', 'rootTags', 'verified', 'logoUrl', 'imageUrl', 'description', 'setupOptions', 'productDetails', 'status', 'statusMessage', 'featured', 'minPrice', 'totalAvailableStock', 'totalSoldStock', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && isValidId(data.categoryId)
         && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60
+        && (!('categoryIds' in data) || (data.categoryIds is list && data.categoryIds.size() <= 30))
+        && (!('platformTags' in data) || (data.platformTags is list && data.platformTags.size() <= 10))
+        && (!('rootTags' in data) || (data.rootTags is list && data.rootTags.size() <= 10))
+        && (!('verified' in data) || data.verified is bool)
         && isValidOptionalString(data, 'logoUrl', 150000)
         && isValidOptionalString(data, 'imageUrl', 150000)
-        && data.description is string && data.description.size() <= 1000
+        && data.description is string && data.description.size() <= 4000
+        && (!('setupOptions' in data) || (data.setupOptions is list && data.setupOptions.size() <= 25))
+        && (!('productDetails' in data) || data.productDetails is map)
         && data.status in ['available', 'maintenance', 'updating', 'unavailable']
         && isValidOptionalString(data, 'statusMessage', 200)
         && data.featured is bool

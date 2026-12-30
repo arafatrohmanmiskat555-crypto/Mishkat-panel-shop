@@ -52,8 +52,10 @@ import { ToastContainer, type ToastItem } from './components/Toast';
 import { ImageWithFallback } from './components/ImageWithFallback';
 import { AuthModal } from './components/AuthModal';
 import { PurchaseModal } from './components/PurchaseModal';
+import { FileSetupModal } from './components/FileSetupModal';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { configureNativeChrome, signOutNativeSafe } from './utils/nativeAuth';
 import { HomeView } from './views/HomeView';
 import { OrdersView } from './views/OrdersView';
 import { WalletView } from './views/WalletView';
@@ -87,6 +89,7 @@ function MainApp() {
   const [authOpen, setAuthOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [selectedPanel, setSelectedPanel] = useState<Panel | null>(null);
+  const [setupPanel, setSetupPanel] = useState<Panel | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const pendingRegRef = useRef<{ phone: string; displayName: string } | null>(null);
@@ -104,9 +107,10 @@ function MainApp() {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  // 1. Validate Firestore connection at boot
+  // 1. Validate Firestore connection & configure native APK chrome at boot
   useEffect(() => {
     testConnection();
+    configureNativeChrome();
   }, []);
 
   // 2. Track Firebase Auth readiness & Admin status
@@ -442,6 +446,7 @@ function MainApp() {
 
   const handleSignOut = async () => {
     try {
+      await signOutNativeSafe();
       await signOut(auth);
       setActiveTab('home');
       pushToast('info', 'Signed out securely.');
@@ -465,11 +470,11 @@ function MainApp() {
   ];
 
   return (
-    <div className="min-h-dvh bg-[#F8F9FB] text-[#0F172A] flex flex-col">
+    <div className="min-h-dvh w-full max-w-full overflow-x-hidden bg-[#F8F9FB] text-[#0F172A] flex flex-col">
       <OfflineIndicator />
-      {/* Clean White Sticky Header — exact Reference layout */}
-      <header className="sticky top-0 z-40 h-14 md:h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-        <div className="max-w-7xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 md:gap-6">
+      {/* Clean White Sticky Header with Android Status Bar Safe Area */}
+      <header className="sticky top-0 z-40 pt-safe bg-white border-b border-slate-200/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+        <div className="max-w-7xl mx-auto h-14 md:h-16 px-3 sm:px-6 flex items-center justify-between gap-2 md:gap-6">
           {/* Left: Shop Logo & Shop Name */}
           <button
             type="button"
@@ -585,6 +590,7 @@ function MainApp() {
             panels={panels}
             isAdmin={isAdmin}
             onBuyNow={(panel) => setSelectedPanel(panel)}
+            onOpenSetup={(panel) => setSetupPanel(panel)}
             onGoToAdmin={() => setActiveTab('admin')}
             onToast={pushToast}
           />
@@ -696,7 +702,7 @@ function MainApp() {
                     className="flex flex-col items-center justify-center gap-1 pb-1 cursor-pointer group"
                   >
                     <span
-                      className={`-mt-7 w-13 h-13 rounded-full flex items-center justify-center ring-4 ring-white shadow-lg transition-transform active:scale-95 ${
+                      className={`-mt-7 w-[52px] h-[52px] rounded-full flex items-center justify-center ring-4 ring-white shadow-lg ${
                         active
                           ? 'bg-[#C40812] text-white shadow-[#E50914]/45'
                           : 'bg-[#E50914] text-white shadow-[#E50914]/35'
@@ -747,6 +753,13 @@ function MainApp() {
         onPhoneCaptured={(phone, displayName) => {
           pendingRegRef.current = { phone, displayName };
         }}
+      />
+
+      <FileSetupModal
+        key={setupPanel?.id || 'closed'}
+        panel={setupPanel}
+        onClose={() => setSetupPanel(null)}
+        onBuyNow={(panel) => setSelectedPanel(panel)}
       />
 
       <PurchaseModal
