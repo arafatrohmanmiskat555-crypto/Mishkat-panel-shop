@@ -36,7 +36,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerified() && (
-        request.auth.token.email == 'arafatrohmanmiskat555@gmail.com' ||
+        request.auth.token.email.lower() == 'arafatrohmanmiskat555@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -482,7 +482,8 @@ service cloud.firestore {
         && !('adminNote' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/paymentMethods/$(incoming().methodId));
+        && exists(/databases/$(database)/documents/paymentMethods/$(incoming().methodId))
+        && get(/databases/$(database)/documents/paymentMethods/$(incoming().methodId)).data.isEnabled == true;
 
       allow update: if isValidId(requestId)
         && isValidFundRequest(incoming())

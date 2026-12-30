@@ -21,7 +21,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { auth } from '../firebase';
+import { ACTIVE_DATABASE_ID, ACTIVE_PROJECT_ID, auth } from '../firebase';
 import { updateOwnProfile } from '../services/shopService';
 import { type UserProfile } from '../types';
 import { extractFriendlyError, formatBDT, formatDateTime } from '../utils/format';
@@ -207,7 +207,7 @@ export function AccountView({
               Account Logged In · Database Sync Issue
             </div>
             <p className="text-xs text-rose-800 break-words leading-relaxed">
-              You are signed in as <strong>{userProfile.email}</strong>, but Firestore could not sync
+              You are signed in as <strong>{userProfile.email}</strong>, but Firestore ({ACTIVE_PROJECT_ID} · {ACTIVE_DATABASE_ID}) could not sync
               your wallet/profile yet: {profileSyncError}
             </p>
           </div>

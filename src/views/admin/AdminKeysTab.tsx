@@ -13,6 +13,8 @@ import {
   type KeyStatus,
   type LicenseKeyRecord,
   type Panel,
+  type UserKeyRecord,
+  type UserProfile,
 } from '../../types';
 import { extractFriendlyError, formatDateTime } from '../../utils/format';
 
@@ -48,10 +50,19 @@ const ALL_PRESETS: QuickDurationPreset[] = [...HOURLY_PRESETS, ...DAILY_PRESETS]
 interface Props {
   panels: Panel[];
   durations: DurationTemplate[];
+  userKeys?: UserKeyRecord[];
+  users?: UserProfile[];
   onToast: (type: 'success' | 'error' | 'info', msg: string) => void;
 }
 
-export function AdminKeysTab({ panels, durations, onToast }: Props) {
+export function AdminKeysTab({
+  panels,
+  durations,
+  userKeys = [],
+  users = [],
+  onToast,
+}: Props) {
+  const [keysSubTab, setKeysSubTab] = useState<'vault' | 'purchased'>('vault');
   const [panelId, setPanelId] = useState(panels[0]?.id || '');
   const [durationId, setDurationId] = useState(durations[0]?.id || '');
   const [bulkText, setBulkText] = useState('');
@@ -195,6 +206,7 @@ export function AdminKeysTab({ panels, durations, onToast }: Props) {
   const soldCount = keys.filter((k) => k.status === 'sold').length;
   const revokedCount = keys.filter((k) => k.status === 'revoked').length;
   const filtered = statusFilter === 'all' ? keys : keys.filter((k) => k.status === statusFilter);
+  const userById = new Map(users.map((u) => [u.uid, u]));
 
   return (
     <div className="space-y-5">
@@ -204,8 +216,8 @@ export function AdminKeysTab({ panels, durations, onToast }: Props) {
             License Key Vault &amp; Stock
           </h2>
           <p className="text-xs text-slate-500">
-            Add single or bulk license keys per Panel &amp; Duration. Sold keys are removed from
-            available stock automatically.
+            Add single or bulk license keys per Panel &amp; Duration, or inspect all delivered
+            customer keys.
           </p>
         </div>
         <button
@@ -217,6 +229,88 @@ export function AdminKeysTab({ panels, durations, onToast }: Props) {
           Refresh Stock
         </button>
       </div>
+
+      {/* Vault vs Purchased Keys Toggle */}
+      <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setKeysSubTab('vault')}
+          className={`h-8 px-4 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+            keysSubTab === 'vault'
+              ? 'bg-[#0A0A0C] text-white'
+              : 'text-slate-600 hover:text-[#0A0A0C]'
+          }`}
+        >
+          Key Vault
+        </button>
+        <button
+          type="button"
+          onClick={() => setKeysSubTab('purchased')}
+          className={`h-8 px-4 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+            keysSubTab === 'purchased'
+              ? 'bg-[#0A0A0C] text-white'
+              : 'text-slate-600 hover:text-[#0A0A0C]'
+          }`}
+        >
+          Purchased Keys ({userKeys.length})
+        </button>
+      </div>
+
+      {keysSubTab === 'purchased' ? (
+        userKeys.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm py-12 text-center text-sm text-slate-500">
+            No purchased license keys found yet.
+          </div>
+        ) : (
+          <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+            {userKeys.map((uk) => {
+              const owner = userById.get(uk.userId);
+              return (
+                <div
+                  key={uk.id}
+                  className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <span className="font-mono text-xs font-semibold text-slate-500">
+                        {uk.orderCode}
+                      </span>
+                      <span className="text-sm font-black text-[#0F172A]">{uk.panelName}</span>
+                      <span className="text-xs font-semibold text-slate-600">
+                        ({uk.durationLabel})
+                      </span>
+                    </div>
+                    <span
+                      className={`text-xs font-bold uppercase ${
+                        uk.revoked ? 'text-rose-600' : 'text-emerald-600'
+                      }`}
+                    >
+                      {uk.revoked ? 'Revoked' : 'Delivered'}
+                    </span>
+                  </div>
+                  <div className="font-mono text-xs sm:text-sm font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 break-all">
+                    {uk.licenseKey}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 tabular-nums">
+                    {owner && (
+                      <>
+                        <span className="font-semibold text-slate-700">
+                          {owner.displayName} ({owner.email})
+                        </span>
+                        <span aria-hidden="true">·</span>
+                      </>
+                    )}
+                    <span>Bought: {formatDateTime(uk.purchasedAt)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Expires: {formatDateTime(uk.expiresAt)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <>
 
       {/* Selector & Stock Counters */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -495,6 +589,8 @@ export function AdminKeysTab({ panels, durations, onToast }: Props) {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
     </div>
   );

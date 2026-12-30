@@ -14,10 +14,13 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-const firestoreDbUrlSegment =
+export const ACTIVE_PROJECT_ID = firebaseConfig.projectId;
+export const ACTIVE_DATABASE_ID =
   firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== '(default)'
     ? firebaseConfig.firestoreDatabaseId
-    : '-default-';
+    : '(default)';
+const firestoreDbUrlSegment =
+  ACTIVE_DATABASE_ID !== '(default)' ? ACTIVE_DATABASE_ID : '-default-';
 export const FIREBASE_CONSOLE_UPGRADE_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firestoreDbUrlSegment}/data?openUpgradeDialog=true`;
 
 export enum OperationType {

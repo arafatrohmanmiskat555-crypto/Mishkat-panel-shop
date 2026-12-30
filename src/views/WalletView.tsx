@@ -104,6 +104,10 @@ export function WalletView({
       onToast('error', 'No payment method is currently available.');
       return;
     }
+    if (!activeMethod.accountNumber || activeMethod.accountNumber.trim().length < 5) {
+      onToast('error', `${activeMethod.name} payment number is not configured yet.`);
+      return;
+    }
     const amtNum = Number(amount);
     if (!Number.isFinite(amtNum) || amtNum < 1) {
       onToast('error', 'Please enter a valid deposit amount (at least ৳1).');
@@ -113,8 +117,18 @@ export function WalletView({
       onToast('error', 'Enter a valid sender mobile number.');
       return;
     }
-    if (trxId.trim().length < 4) {
+    const cleanTrx = trxId.trim().toUpperCase();
+    if (cleanTrx.length < 4) {
       onToast('error', 'Enter a valid Transaction ID (TrxID).');
+      return;
+    }
+    const duplicateLocal = fundRequests.some(
+      (r) =>
+        r.transactionId.trim().toUpperCase() === cleanTrx &&
+        (r.status === 'pending' || r.status === 'approved'),
+    );
+    if (duplicateLocal) {
+      onToast('error', `Transaction ID ${cleanTrx} has already been submitted.`);
       return;
     }
 

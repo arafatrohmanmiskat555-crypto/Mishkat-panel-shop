@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   KeyRound,
   Loader2,
@@ -12,10 +13,13 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { ACTIVE_DATABASE_ID, ACTIVE_PROJECT_ID } from '../firebase';
 import {
   fetchAllFundRequestsForAdmin,
   fetchAllOrdersForAdmin,
+  fetchAllUserKeysForAdmin,
   fetchAllUsersForAdmin,
+  fetchAllWalletTransactionsForAdmin,
   initializeStarterStorefront,
   saveStorefrontSettings,
 } from '../services/shopService';
@@ -28,7 +32,9 @@ import {
   type Panel,
   type PaymentMethod,
   type StorefrontSettings,
+  type UserKeyRecord,
   type UserProfile,
+  type WalletTransactionRecord,
 } from '../types';
 import { extractFriendlyError, formatBDT } from '../utils/format';
 import { AdminPanelsTab } from './admin/AdminPanelsTab';
@@ -78,22 +84,47 @@ export function AdminDashboardView({
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [fundRequests, setFundRequests] = useState<FundRequestRecord[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [walletTransactions, setWalletTransactions] = useState<WalletTransactionRecord[]>([]);
+  const [userKeys, setUserKeys] = useState<UserKeyRecord[]>([]);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [initializing, setInitializing] = useState(false);
 
   const loadAdminRecords = useCallback(async () => {
     setRefreshing(true);
+    setSyncError(null);
     try {
-      const [ord, fr, usr] = await Promise.all([
+      const results = await Promise.allSettled([
         fetchAllOrdersForAdmin(),
         fetchAllFundRequestsForAdmin(),
         fetchAllUsersForAdmin(),
+        fetchAllWalletTransactionsForAdmin(),
+        fetchAllUserKeysForAdmin(),
       ]);
-      setOrders(ord);
-      setFundRequests(fr);
-      setUsers(usr);
+
+      const errors: string[] = [];
+      if (results[0].status === 'fulfilled') setOrders(results[0].value);
+      else errors.push(`Orders: ${extractFriendlyError(results[0].reason)}`);
+
+      if (results[1].status === 'fulfilled') setFundRequests(results[1].value);
+      else errors.push(`Funds: ${extractFriendlyError(results[1].reason)}`);
+
+      if (results[2].status === 'fulfilled') setUsers(results[2].value);
+      else errors.push(`Customers: ${extractFriendlyError(results[2].reason)}`);
+
+      if (results[3].status === 'fulfilled') setWalletTransactions(results[3].value);
+      else errors.push(`Transactions: ${extractFriendlyError(results[3].reason)}`);
+
+      if (results[4].status === 'fulfilled') setUserKeys(results[4].value);
+      else errors.push(`Keys: ${extractFriendlyError(results[4].reason)}`);
+
+      if (errors.length > 0) {
+        setSyncError(errors[0]);
+      }
     } catch (err) {
-      onToast('error', extractFriendlyError(err));
+      const msg = extractFriendlyError(err);
+      setSyncError(msg);
+      onToast('error', msg);
     } finally {
       setRefreshing(false);
     }
@@ -178,10 +209,11 @@ export function AdminDashboardView({
           </button>
         </div>
 
-        {/* Compact 4-Stat Strip */}
-        <div className="relative z-10 grid grid-cols-4 gap-2 mt-4">
+        {/* Compact 5-Stat Strip */}
+        <div className="relative z-10 grid grid-cols-5 gap-1.5 sm:gap-2 mt-4">
           {[
             { label: 'Sales', value: formatBDT(totalRevenue), icon: TrendingUp, target: 'orders' as AdminMainTab },
+            { label: 'Users', value: String(users.length), icon: Users, target: 'customers' as AdminMainTab },
             { label: 'Queue', value: String(pendingOrders), icon: ShoppingBag, target: 'orders' as AdminMainTab },
             { label: 'Funds', value: String(pendingFunds), icon: Wallet, target: 'payments' as AdminMainTab },
             { label: 'Keys', value: String(totalAvailableKeys), icon: KeyRound, target: 'keys' as AdminMainTab },
@@ -190,7 +222,7 @@ export function AdminDashboardView({
               key={stat.label}
               type="button"
               onClick={() => setTab(stat.target)}
-              className="rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-2.5 py-2 text-left cursor-pointer transition-colors"
+              className="rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-2 py-2 text-left cursor-pointer transition-colors"
             >
               <div className="text-[10px] font-semibold text-slate-300 truncate">{stat.label}</div>
               <div className="font-mono text-xs sm:text-sm font-black text-white tabular-nums truncate mt-0.5">
@@ -200,6 +232,19 @@ export function AdminDashboardView({
           ))}
         </div>
       </div>
+
+      {/* Database Sync Error Notice */}
+      {syncError && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-[#E50914] shrink-0 mt-0.5" />
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-sm font-black text-rose-900">
+              Admin Database Sync Error ({ACTIVE_PROJECT_ID} · {ACTIVE_DATABASE_ID})
+            </div>
+            <p className="text-xs text-rose-800 break-words leading-relaxed">{syncError}</p>
+          </div>
+        </div>
+      )}
 
       {/* One-Click Starter Setup (shown only when store basics are missing) */}
       {needsStarterSetup && (
@@ -351,7 +396,13 @@ export function AdminDashboardView({
 
       {/* KEYS */}
       {tab === 'keys' && (
-        <AdminKeysTab panels={panels} durations={durations} onToast={onToast} />
+        <AdminKeysTab
+          panels={panels}
+          durations={durations}
+          userKeys={userKeys}
+          users={users}
+          onToast={onToast}
+        />
       )}
 
       {/* PAYMENTS */}
@@ -361,6 +412,9 @@ export function AdminDashboardView({
           adminUid={adminUid}
           orders={orders}
           fundRequests={fundRequests}
+          walletTransactions={walletTransactions}
+          users={users}
+          paymentMethods={paymentMethods}
           onRefresh={loadAdminRecords}
           onToast={onToast}
         />

@@ -40,10 +40,17 @@ import {
   STARTER_DURATIONS,
   STARTER_PAYMENT_METHODS,
   type StorefrontSettings,
+  type UserKeyRecord,
   type UserProfile,
+  type WalletTransactionRecord,
   type WalletTxType,
 } from '../types';
-import { generateOrderCode, safeId, slugify } from '../utils/format';
+import { generateOrderCode, safeId, slugify, toDate } from '../utils/format';
+
+function sortMsDesc(val: unknown): number {
+  const dt = toDate(val);
+  return dt ? dt.getTime() : 0;
+}
 
 // ---------------------------------------------------------------------------
 // Storefront Settings & Starter Setup (Admin-initiated, never auto on mount)
@@ -166,6 +173,43 @@ export async function deletePaymentMethod(id: string): Promise<void> {
     await deleteDoc(doc(db, 'paymentMethods', id));
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `paymentMethods/${id}`);
+  }
+}
+
+export async function savePaymentMethodsBatch(
+  items: {
+    id: string;
+    name: string;
+    accountNumber: string;
+    accountType: PaymentAccountType;
+    instructions: string;
+    accentColor?: string;
+    isEnabled: boolean;
+    sortOrder: number;
+  }[],
+): Promise<void> {
+  if (items.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    items.forEach((item, index) => {
+      const docId =
+        item.id && /^[a-zA-Z0-9_-]+$/.test(item.id)
+          ? item.id
+          : slugify(item.name) || safeId('pm');
+      batch.set(doc(db, 'paymentMethods', docId), {
+        name: item.name.trim().slice(0, 40),
+        accountNumber: item.accountNumber.trim().slice(0, 40),
+        accountType: item.accountType,
+        instructions: item.instructions.trim().slice(0, 500),
+        accentColor: (item.accentColor || '#E50914').trim().slice(0, 20),
+        isEnabled: Boolean(item.isEnabled),
+        sortOrder: Math.max(0, Math.min(1000, Math.round(item.sortOrder || index + 1))),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'paymentMethods');
   }
 }
 
@@ -617,7 +661,7 @@ export async function placeOrderWithWallet(params: {
 }): Promise<{ orderId: string; orderCode: string }> {
   const { userId, userEmail, userName, panel, pricing } = params;
   const orderRef = doc(collection(db, 'orders'));
-  const txRef = doc(collection(db, 'walletTransactions'));
+  const txRef = doc(db, 'walletTransactions', `purchase_${orderRef.id}`);
   const notifRef = doc(collection(db, 'notifications'));
   const orderCode = generateOrderCode();
 
@@ -854,6 +898,12 @@ export async function refundOrderToWallet(orderId: string, reason = 'Order refun
       const o = orderSnap.data() as OrderRecord;
       if (o.refunded) throw new Error('This order has already been refunded.');
 
+      const refundTxRef = doc(db, 'walletTransactions', `refund_${orderId}`);
+      const refundTxSnap = await tx.get(refundTxRef);
+      if (refundTxSnap.exists()) {
+        throw new Error('This order has already been refunded.');
+      }
+
       const userRef = doc(db, 'users', o.userId);
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) throw new Error('Customer profile not found.');
@@ -880,7 +930,7 @@ export async function refundOrderToWallet(orderId: string, reason = 'Order refun
         }
       }
 
-      tx.set(doc(collection(db, 'walletTransactions')), {
+      tx.set(refundTxRef, {
         userId: o.userId,
         type: 'refund',
         amount: Number(o.price),
@@ -930,8 +980,26 @@ export async function submitFundRequest(params: {
   transactionId: string;
   note?: string;
 }): Promise<string> {
+  const normalizedTrx = params.transactionId.trim().toUpperCase().slice(0, 80);
   const ref = doc(collection(db, 'fundRequests'));
   try {
+    // Prevent duplicate TrxID submission by the same customer
+    const dupSnap = await getDocs(
+      query(
+        collection(db, 'fundRequests'),
+        where('userId', '==', params.userId),
+        where('transactionId', '==', normalizedTrx),
+        limit(5),
+      ),
+    );
+    const hasActiveDup = dupSnap.docs.some((d) => {
+      const st = d.data().status;
+      return st === 'pending' || st === 'approved';
+    });
+    if (hasActiveDup) {
+      throw new Error(`Transaction ID ${normalizedTrx} has already been submitted.`);
+    }
+
     await setDoc(ref, {
       userId: params.userId,
       userName: params.userName.slice(0, 80),
@@ -940,7 +1008,7 @@ export async function submitFundRequest(params: {
       methodName: params.method.name,
       amount: Math.max(1, Number(params.amount)),
       senderNumber: params.senderNumber.trim().slice(0, 30),
-      transactionId: params.transactionId.trim().toUpperCase().slice(0, 80),
+      transactionId: normalizedTrx,
       note: (params.note || '').trim().slice(0, 240),
       status: 'pending',
       createdAt: serverTimestamp(),
@@ -948,6 +1016,7 @@ export async function submitFundRequest(params: {
     });
     return ref.id;
   } catch (err) {
+    if (err instanceof Error && err.message.includes('already been submitted')) throw err;
     handleFirestoreError(err, OperationType.CREATE, `fundRequests/${ref.id}`);
   }
 }
@@ -966,6 +1035,13 @@ export async function reviewFundRequest(
       const fr = reqSnap.data() as FundRequestRecord;
       if (fr.status !== 'pending') {
         throw new Error('This fund request has already been reviewed.');
+      }
+
+      const depositTxRef = doc(db, 'walletTransactions', `deposit_${requestId}`);
+      const depositTxSnap =
+        decision === 'approved' ? await tx.get(depositTxRef) : null;
+      if (depositTxSnap?.exists()) {
+        throw new Error('This fund request has already been credited.');
       }
 
       const userRef = doc(db, 'users', fr.userId);
@@ -987,7 +1063,7 @@ export async function reviewFundRequest(
           updatedAt: serverTimestamp(),
         });
 
-        tx.set(doc(collection(db, 'walletTransactions')), {
+        tx.set(depositTxRef, {
           userId: fr.userId,
           type: 'deposit',
           amount: Number(fr.amount),
@@ -1017,7 +1093,13 @@ export async function reviewFundRequest(
       }
     });
   } catch (err) {
-    if (err instanceof Error && err.message.includes('already been reviewed')) throw err;
+    if (
+      err instanceof Error &&
+      (err.message.includes('already been reviewed') ||
+        err.message.includes('already been credited'))
+    ) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.WRITE, `fundRequests/${requestId}`);
   }
 }
@@ -1159,8 +1241,10 @@ export async function deleteAnnouncement(id: string): Promise<void> {
 
 export async function fetchAllUsersForAdmin(): Promise<UserProfile[]> {
   try {
-    const snap = await getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(200)));
-    return snap.docs.map((d) => ({ ...(d.data() as UserProfile), uid: d.id }));
+    const snap = await getDocs(query(collection(db, 'users'), limit(500)));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as UserProfile), uid: d.id }))
+      .sort((a, b) => sortMsDesc(b.createdAt) - sortMsDesc(a.createdAt));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'users');
   }
@@ -1168,8 +1252,10 @@ export async function fetchAllUsersForAdmin(): Promise<UserProfile[]> {
 
 export async function fetchAllOrdersForAdmin(): Promise<OrderRecord[]> {
   try {
-    const snap = await getDocs(query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(200)));
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<OrderRecord, 'id'>) }));
+    const snap = await getDocs(query(collection(db, 'orders'), limit(500)));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<OrderRecord, 'id'>) }))
+      .sort((a, b) => sortMsDesc(b.createdAt) - sortMsDesc(a.createdAt));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'orders');
   }
@@ -1177,10 +1263,34 @@ export async function fetchAllOrdersForAdmin(): Promise<OrderRecord[]> {
 
 export async function fetchAllFundRequestsForAdmin(): Promise<FundRequestRecord[]> {
   try {
-    const snap = await getDocs(query(collection(db, 'fundRequests'), orderBy('createdAt', 'desc'), limit(200)));
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FundRequestRecord, 'id'>) }));
+    const snap = await getDocs(query(collection(db, 'fundRequests'), limit(500)));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<FundRequestRecord, 'id'>) }))
+      .sort((a, b) => sortMsDesc(b.createdAt) - sortMsDesc(a.createdAt));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'fundRequests');
+  }
+}
+
+export async function fetchAllWalletTransactionsForAdmin(): Promise<WalletTransactionRecord[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'walletTransactions'), limit(500)));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<WalletTransactionRecord, 'id'>) }))
+      .sort((a, b) => sortMsDesc(b.createdAt) - sortMsDesc(a.createdAt));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'walletTransactions');
+  }
+}
+
+export async function fetchAllUserKeysForAdmin(): Promise<UserKeyRecord[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'userKeys'), limit(500)));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<UserKeyRecord, 'id'>) }))
+      .sort((a, b) => sortMsDesc(b.purchasedAt) - sortMsDesc(a.purchasedAt));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'userKeys');
   }
 }
 

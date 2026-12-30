@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, KeyRound, Loader2, RotateCcw, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Check, KeyRound, Loader2, RotateCcw, X } from 'lucide-react';
 import {
   deliverKeyForOrder,
   refundOrderToWallet,
@@ -11,14 +11,21 @@ import {
   type FundRequestRecord,
   type OrderRecord,
   type OrderStatus,
+  type PaymentMethod,
+  type UserProfile,
+  type WalletTransactionRecord,
 } from '../../types';
 import { extractFriendlyError, formatBDT, formatDateTime } from '../../utils/format';
+import { PaymentSettingsPanel } from '../../components/PaymentSettingsPanel';
 
 interface Props {
   mode: 'orders' | 'funds';
   adminUid: string;
   orders: OrderRecord[];
   fundRequests: FundRequestRecord[];
+  walletTransactions?: WalletTransactionRecord[];
+  users?: UserProfile[];
+  paymentMethods?: PaymentMethod[];
   onRefresh: () => Promise<void>;
   onToast: (type: 'success' | 'error' | 'info', msg: string) => void;
 }
@@ -28,12 +35,16 @@ export function AdminOrdersFundsTab({
   adminUid,
   orders,
   fundRequests,
+  walletTransactions = [],
+  users = [],
+  paymentMethods = [],
   onRefresh,
   onToast,
 }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [orderFilter, setOrderFilter] = useState<'all' | OrderStatus>('all');
   const [fundFilter, setFundFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
+  const [paymentSubTab, setPaymentSubTab] = useState<'requests' | 'history' | 'settings'>('requests');
 
   const handleDeliverKey = async (o: OrderRecord) => {
     setBusyId(o.id);
@@ -91,18 +102,130 @@ export function AdminOrdersFundsTab({
   if (mode === 'funds') {
     const filtered =
       fundFilter === 'all' ? fundRequests : fundRequests.filter((f) => f.status === fundFilter);
+    const pendingCount = fundRequests.filter((f) => f.status === 'pending').length;
+    const userById = new Map(users.map((u) => [u.uid, u]));
 
     return (
       <div className="space-y-5">
         <div>
           <h2 className="text-2xl font-bold uppercase tracking-wide text-[#0F172A]">
-            Payment Verification
+            Payments, History &amp; Settings
           </h2>
           <p className="text-xs text-slate-500">
-            Verify bKash, Nagad, Rocket &amp; Upay Transaction IDs. Approved requests credit customer
-            wallets atomically and prevent double-approval.
+            Verify bKash, Nagad, Rocket &amp; Upay Transaction IDs, review full payment history,
+            and manage enabled payment numbers.
           </p>
         </div>
+
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-white border border-slate-200 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setPaymentSubTab('requests')}
+            className={`h-8 px-4 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+              paymentSubTab === 'requests'
+                ? 'bg-[#0A0A0C] text-white'
+                : 'text-slate-600 hover:text-[#0A0A0C]'
+            }`}
+          >
+            Fund Requests ({pendingCount > 0 ? `${pendingCount} pending` : fundRequests.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaymentSubTab('history')}
+            className={`h-8 px-4 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+              paymentSubTab === 'history'
+                ? 'bg-[#0A0A0C] text-white'
+                : 'text-slate-600 hover:text-[#0A0A0C]'
+            }`}
+          >
+            Payment History ({walletTransactions.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPaymentSubTab('settings')}
+            className={`h-8 px-4 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+              paymentSubTab === 'settings'
+                ? 'bg-[#0A0A0C] text-white'
+                : 'text-slate-600 hover:text-[#0A0A0C]'
+            }`}
+          >
+            Payment Settings
+          </button>
+        </div>
+
+        {paymentSubTab === 'settings' && (
+          <PaymentSettingsPanel paymentMethods={paymentMethods} onToast={onToast} />
+        )}
+
+        {paymentSubTab === 'history' && (
+          <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+            {walletTransactions.length === 0 ? (
+              <div className="rounded-2xl bg-white border border-slate-200 shadow-sm py-12 text-center text-sm text-slate-500">
+                No payment or wallet transactions recorded yet.
+              </div>
+            ) : (
+              walletTransactions.map((tx) => {
+                const isCredit = Number(tx.amount) >= 0;
+                const owner = userById.get(tx.userId);
+                return (
+                  <div
+                    key={tx.id}
+                    className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 flex items-start justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                          isCredit
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {isCredit ? (
+                          <ArrowDownLeft className="w-4 h-4" />
+                        ) : (
+                          <ArrowUpRight className="w-4 h-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-sm font-bold text-[#0F172A] break-words">
+                          {tx.description}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                          <span className="uppercase font-semibold text-slate-700">
+                            {tx.type.replace('_', ' ')}
+                          </span>
+                          {owner && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="break-all">{owner.email}</span>
+                            </>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{formatDateTime(tx.createdAt)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">
+                            Bal {formatBDT(tx.balanceAfter)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className={`font-mono text-sm font-black tabular-nums shrink-0 ${
+                        isCredit ? 'text-emerald-700' : 'text-rose-700'
+                      }`}
+                    >
+                      {isCredit ? '+' : '-'}
+                      {formatBDT(Math.abs(tx.amount))}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {paymentSubTab === 'requests' && (
+          <>
 
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {(['pending', 'approved', 'rejected', 'all'] as const).map((st) => (
@@ -195,6 +318,8 @@ export function AdminOrdersFundsTab({
               </div>
             ))}
           </div>
+        )}
+          </>
         )}
       </div>
     );

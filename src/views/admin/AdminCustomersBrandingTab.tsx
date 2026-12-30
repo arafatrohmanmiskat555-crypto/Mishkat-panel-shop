@@ -1,24 +1,22 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Loader2, Megaphone, Plus, Trash2, Upload } from 'lucide-react';
+import { Loader2, Megaphone, Trash2, Upload } from 'lucide-react';
 import {
   adjustUserWallet,
   createAnnouncement,
   deleteAnnouncement,
-  deletePaymentMethod,
   saveStorefrontSettings,
   toggleUserBlocked,
-  upsertPaymentMethod,
 } from '../../services/shopService';
 import {
   type AnnouncementRecord,
   type AnnouncementType,
-  type PaymentAccountType,
   type PaymentMethod,
   type StorefrontSettings,
   type UserProfile,
 } from '../../types';
 import { compressImageFile, extractFriendlyError, formatBDT, formatDateTime } from '../../utils/format';
 import { ImageWithFallback } from '../../components/ImageWithFallback';
+import { PaymentSettingsPanel } from '../../components/PaymentSettingsPanel';
 
 interface Props {
   mode: 'customers' | 'branding';
@@ -73,14 +71,6 @@ export function AdminCustomersBrandingTab({
     setTelegramGroupUrl(settings.telegramGroupUrl || '');
     setWhatsappSupportUrl(settings.whatsappSupportUrl || '');
   }, [settings]);
-
-  // Payment method editor state
-  const [pmName, setPmName] = useState('');
-  const [pmNumber, setPmNumber] = useState('');
-  const [pmType, setPmType] = useState<PaymentAccountType>('Personal');
-  const [pmInstructions, setPmInstructions] = useState('');
-  const [pmColor, setPmColor] = useState('#E2136E');
-  const [savingPm, setSavingPm] = useState(false);
 
   // Announcement state
   const [annType, setAnnType] = useState<AnnouncementType>('offer');
@@ -147,30 +137,6 @@ export function AdminCustomersBrandingTab({
       onToast('error', extractFriendlyError(err));
     } finally {
       setSavingBrand(false);
-    }
-  };
-
-  const handleAddPayment = async (e: FormEvent) => {
-    e.preventDefault();
-    setSavingPm(true);
-    try {
-      await upsertPaymentMethod(null, {
-        name: pmName,
-        accountNumber: pmNumber,
-        accountType: pmType,
-        instructions: pmInstructions || 'Send Money and submit your Sender Number and TrxID.',
-        accentColor: pmColor,
-        isEnabled: true,
-        sortOrder: paymentMethods.length + 1,
-      });
-      setPmName('');
-      setPmNumber('');
-      setPmInstructions('');
-      onToast('success', 'Payment gateway saved!');
-    } catch (err) {
-      onToast('error', extractFriendlyError(err));
-    } finally {
-      setSavingPm(false);
     }
   };
 
@@ -515,64 +481,8 @@ export function AdminCustomersBrandingTab({
         </div>
       </form>
 
-      {/* Payment Gateways Editor */}
-      <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 space-y-4">
-        <h3 className="text-xl font-bold uppercase tracking-wide text-[#0F172A]">
-          Bangladeshi Payment Gateways
-        </h3>
-
-        <div className="space-y-2.5">
-          {paymentMethods.map((pm) => (
-            <PaymentRow key={pm.id} method={pm} onToast={onToast} />
-          ))}
-        </div>
-
-        <form
-          onSubmit={handleAddPayment}
-          className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
-        >
-          <input
-            type="text"
-            required
-            value={pmName}
-            onChange={(e) => setPmName(e.target.value)}
-            placeholder="Name (e.g. bKash)"
-            className="min-h-[42px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-[#0F172A] focus:bg-white focus:outline-none focus:border-[#E50914]"
-          />
-          <input
-            type="text"
-            required
-            value={pmNumber}
-            onChange={(e) => setPmNumber(e.target.value)}
-            placeholder="Account Number"
-            className="min-h-[42px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-[#0F172A] focus:bg-white focus:outline-none focus:border-[#E50914]"
-          />
-          <select
-            value={pmType}
-            onChange={(e) => setPmType(e.target.value as PaymentAccountType)}
-            className="min-h-[42px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-[#0F172A]"
-          >
-            <option value="Personal">Personal</option>
-            <option value="Merchant">Merchant</option>
-            <option value="Agent">Agent</option>
-          </select>
-          <input
-            type="color"
-            aria-label="Accent color"
-            value={pmColor}
-            onChange={(e) => setPmColor(e.target.value)}
-            className="min-h-[42px] w-full rounded-xl bg-slate-50 border border-slate-200 p-1 cursor-pointer"
-          />
-          <button
-            type="submit"
-            disabled={savingPm}
-            className="min-h-[42px] px-4 rounded-xl bg-[#E50914] hover:bg-[#c90710] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            Add Gateway
-          </button>
-        </form>
-      </div>
+      {/* Unified Payment Settings (bKash, Nagad, Upay, Rocket) */}
+      <PaymentSettingsPanel paymentMethods={paymentMethods} onToast={onToast} />
 
       {/* Announcements (Special Offers & New Panels) */}
       <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 space-y-4">
@@ -656,98 +566,6 @@ export function AdminCustomersBrandingTab({
           ))}
         </div>
       </div>
-    </div>
-  );
-}
-
-function PaymentRow({
-  method,
-  onToast,
-}: {
-  method: PaymentMethod;
-  onToast: (t: 'success' | 'error' | 'info', m: string) => void;
-}) {
-  const [number, setNumber] = useState(method.accountNumber);
-  const [type, setType] = useState<PaymentAccountType>(method.accountType);
-  const [enabled, setEnabled] = useState(method.isEnabled);
-  const [saving, setSaving] = useState(false);
-
-  const handleSave = async () => {
-    setSaving(true);
-    try {
-      await upsertPaymentMethod(method.id, {
-        name: method.name,
-        accountNumber: number,
-        accountType: type,
-        instructions: method.instructions,
-        accentColor: method.accentColor,
-        isEnabled: enabled,
-        sortOrder: method.sortOrder,
-      });
-      onToast('success', `Saved ${method.name}!`);
-    } catch (err) {
-      onToast('error', extractFriendlyError(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex flex-wrap items-center gap-3">
-      <div className="flex items-center gap-2 min-w-[96px]">
-        <span
-          className="w-3 h-3 rounded-sm shrink-0"
-          style={{ backgroundColor: method.accentColor || '#E50914' }}
-          aria-hidden="true"
-        />
-        <span className="text-sm font-semibold text-[#0F172A]">{method.name}</span>
-      </div>
-      <input
-        type="text"
-        value={number}
-        onChange={(e) => setNumber(e.target.value)}
-        className="flex-1 min-w-[150px] min-h-[38px] px-3 rounded-lg bg-white border border-slate-200 font-mono text-xs text-[#0F172A] focus:outline-none focus:border-[#E50914]"
-      />
-      <select
-        value={type}
-        onChange={(e) => setType(e.target.value as PaymentAccountType)}
-        className="min-h-[38px] px-2.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-[#0F172A]"
-      >
-        <option value="Personal">Personal</option>
-        <option value="Merchant">Merchant</option>
-        <option value="Agent">Agent</option>
-      </select>
-      <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-          className="accent-[#E50914]"
-        />
-        Active
-      </label>
-      <button
-        type="button"
-        disabled={saving}
-        onClick={handleSave}
-        className="min-h-[38px] px-3.5 rounded-lg bg-[#E50914] hover:bg-[#c90710] text-white text-xs font-semibold cursor-pointer"
-      >
-        {saving ? 'Saving...' : 'Save'}
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          if (window.confirm(`Delete ${method.name} payment gateway?`)) {
-            deletePaymentMethod(method.id)
-              .then(() => onToast('success', 'Gateway removed.'))
-              .catch((err) => onToast('error', extractFriendlyError(err)));
-          }
-        }}
-        aria-label={`Delete ${method.name}`}
-        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 cursor-pointer"
-      >
-        <Trash2 className="w-3.5 h-3.5" />
-      </button>
     </div>
   );
 }
